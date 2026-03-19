@@ -1,0 +1,115 @@
+import type {
+  EventRecord,
+  ReminderRecord,
+} from '../features/events/domain/types';
+import { shiftDateOnly, todayDateOnly } from '../lib/dates/date-only';
+import { DEFAULT_REMINDER_PRESETS } from '../lib/notifications/defaults';
+
+type SampleSeedData = {
+  events: EventRecord[];
+  reminders: ReminderRecord[];
+};
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function withYear(dateOnly: string, year: number) {
+  return `${year}${dateOnly.slice(4)}`;
+}
+
+function createReminderSeed(eventId: string, updatedAt: string): ReminderRecord[] {
+  return DEFAULT_REMINDER_PRESETS.map((preset) => ({
+    id: `sample-reminder-${eventId}-${preset.sortOrder}`,
+    eventId,
+    enabled: true,
+    daysBefore: preset.daysBefore,
+    timeLocal: preset.timeLocal,
+    notificationId: null,
+    sortOrder: preset.sortOrder,
+    updatedAt,
+  }));
+}
+
+export function createSampleSeedData(referenceDate: string = todayDateOnly()): SampleSeedData {
+  const updatedAt = nowIso();
+  const sampleEvents: EventRecord[] = [
+    {
+      id: 'sample-event-alex-birthday',
+      type: 'birthday',
+      title: 'Alex Birthday',
+      anchorDate: withYear(referenceDate, 1996),
+      recurrence: 'yearly',
+      notes: 'Sample event for the Today bucket.',
+      isArchived: false,
+      createdAt: updatedAt,
+      updatedAt,
+    },
+    {
+      id: 'sample-event-parents-anniversary',
+      type: 'anniversary',
+      title: 'Parents Anniversary',
+      anchorDate: withYear(shiftDateOnly(referenceDate, 4), 1998),
+      recurrence: 'yearly',
+      notes: 'Sample event landing in This Week.',
+      isArchived: false,
+      createdAt: updatedAt,
+      updatedAt,
+    },
+    {
+      id: 'sample-event-renew-passport',
+      type: 'custom',
+      title: 'Passport Renewal',
+      anchorDate: withYear(shiftDateOnly(referenceDate, 12), 2023),
+      recurrence: 'yearly',
+      notes: 'Sample custom date for the This Month bucket when possible.',
+      isArchived: false,
+      createdAt: updatedAt,
+      updatedAt,
+    },
+    {
+      id: 'sample-event-jamie-birthday',
+      type: 'birthday',
+      title: 'Jamie Birthday',
+      anchorDate: withYear(shiftDateOnly(referenceDate, 47), 1989),
+      recurrence: 'yearly',
+      notes: 'Sample future birthday in the Upcoming bucket.',
+      isArchived: false,
+      createdAt: updatedAt,
+      updatedAt,
+    },
+    {
+      id: 'sample-event-house-move',
+      type: 'custom',
+      title: 'House Move Anniversary',
+      anchorDate: withYear(shiftDateOnly(referenceDate, 91), 2021),
+      recurrence: 'yearly',
+      notes: 'Another future sample event to make the list less sparse.',
+      isArchived: false,
+      createdAt: updatedAt,
+      updatedAt,
+    },
+    {
+      id: 'sample-event-sam-riley-anniversary',
+      type: 'anniversary',
+      title: 'Sam & Riley Anniversary',
+      anchorDate: withYear(shiftDateOnly(referenceDate, 185), 2017),
+      recurrence: 'yearly',
+      notes: 'Longer-range anniversary sample.',
+      isArchived: false,
+      createdAt: updatedAt,
+      updatedAt,
+    },
+  ];
+
+  const reminders: ReminderRecord[] = [
+    ...createReminderSeed('sample-event-alex-birthday', updatedAt),
+    ...createReminderSeed('sample-event-parents-anniversary', updatedAt),
+    ...createReminderSeed('sample-event-jamie-birthday', updatedAt),
+  ];
+
+  return {
+    events: sampleEvents,
+    reminders,
+  };
+}

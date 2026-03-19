@@ -1,0 +1,35 @@
+export const INITIAL_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY NOT NULL,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  anchor_date TEXT NOT NULL,
+  recurrence TEXT NOT NULL DEFAULT 'yearly',
+  notes TEXT,
+  is_archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reminders (
+  id TEXT PRIMARY KEY NOT NULL,
+  event_id TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  days_before INTEGER NOT NULL DEFAULT 0,
+  time_local TEXT NOT NULL,
+  notification_id TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  id TEXT PRIMARY KEY NOT NULL,
+  default_reminder_time TEXT NOT NULL,
+  default_reminders_enabled INTEGER NOT NULL DEFAULT 0,
+  default_reminder_presets_json TEXT NOT NULL DEFAULT '[]',
+  leap_day_policy TEXT NOT NULL,
+  notification_permission_status TEXT NOT NULL,
+  appearance_preference TEXT NOT NULL DEFAULT 'system'
+);
+`;

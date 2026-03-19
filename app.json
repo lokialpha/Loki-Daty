@@ -1,11 +1,12 @@
 {
   "expo": {
-    "name": "Loki-Daty",
-    "slug": "Loki-Daty",
+    "name": "Loki - Daty",
+    "slug": "loki-daty",
+    "scheme": "lokidaty",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -25,6 +26,17 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-localization",
+      "expo-notifications",
+      "expo-sharing",
+      "@react-native-community/datetimepicker"
+    ],
+    "extra": {
+      "seedSampleData": false
     }
   }
 }
