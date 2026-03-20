@@ -18,18 +18,21 @@ import {
   refreshNotificationPermissionStatus,
   repairReminderSchedules,
 } from '../events/data/service';
+import { resolveExistingEventImageUri } from '../events/lib/media';
 
 const eventSchema = z.object({
   id: z.string().min(1),
   type: z.enum(['birthday', 'anniversary', 'custom']),
   title: z.string().min(1),
+  relation: z.string().max(60).nullable().optional(),
+  profileImageUri: z.string().nullable().optional(),
   anchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   recurrence: z.enum(['yearly', 'monthly']),
   notes: z.string().nullable(),
   isArchived: z.boolean(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
-});
+}).passthrough();
 
 const reminderSchema = z.object({
   id: z.string().min(1),
@@ -200,7 +203,11 @@ export async function importBackupAsync(
     await repositories.settings.save(nextSettings);
 
     for (const event of pickedBackup.events) {
-      await repositories.events.create(event as EventRecord);
+      await repositories.events.create({
+        ...event,
+        relation: event.relation ?? null,
+        profileImageUri: resolveExistingEventImageUri(event.profileImageUri),
+      } as EventRecord);
     }
 
     for (const event of pickedBackup.events) {

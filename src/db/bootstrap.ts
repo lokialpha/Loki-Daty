@@ -65,6 +65,19 @@ async function ensureSettingsColumns(db: SQLiteDatabase) {
   }
 }
 
+async function ensureEventColumns(db: SQLiteDatabase) {
+  const columns = await db.getAllAsync<TableInfoRow>('PRAGMA table_info(events)');
+  const columnNames = new Set(columns.map((column) => column.name));
+
+  if (!columnNames.has('relation')) {
+    await db.execAsync('ALTER TABLE events ADD COLUMN relation TEXT;');
+  }
+
+  if (!columnNames.has('profile_image_uri')) {
+    await db.execAsync('ALTER TABLE events ADD COLUMN profile_image_uri TEXT;');
+  }
+}
+
 type CountRow = {
   count: number;
 };
@@ -89,17 +102,21 @@ async function seedSampleEventsIfEmpty(db: SQLiteDatabase) {
           id,
           type,
           title,
+          relation,
+          profile_image_uri,
           anchor_date,
           recurrence,
           notes,
           is_archived,
           created_at,
           updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           event.id,
           event.type,
           event.title,
+          event.relation,
+          event.profileImageUri,
           event.anchorDate,
           event.recurrence,
           event.notes,
@@ -140,6 +157,7 @@ async function seedSampleEventsIfEmpty(db: SQLiteDatabase) {
 export async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA foreign_keys = ON;');
   await db.execAsync(INITIAL_SCHEMA_SQL);
+  await ensureEventColumns(db);
   await ensureSettingsColumns(db);
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION};`);
   await db.runAsync(

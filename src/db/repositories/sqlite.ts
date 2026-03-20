@@ -20,6 +20,8 @@ type EventRow = {
   id: string;
   type: EventRecord['type'];
   title: string;
+  relation: string | null;
+  profile_image_uri: string | null;
   anchor_date: string;
   recurrence: EventRecord['recurrence'];
   notes: string | null;
@@ -54,6 +56,8 @@ function mapEventRow(row: EventRow): EventRecord {
     id: row.id,
     type: row.type,
     title: row.title,
+    relation: row.relation,
+    profileImageUri: row.profile_image_uri,
     anchorDate: row.anchor_date,
     recurrence: row.recurrence,
     notes: row.notes,
@@ -128,17 +132,21 @@ export function createSQLiteRepositories(db: SQLiteDatabase): {
             id,
             type,
             title,
+            relation,
+            profile_image_uri,
             anchor_date,
             recurrence,
             notes,
             is_archived,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             event.id,
             event.type,
             event.title,
+            event.relation,
+            event.profileImageUri,
             event.anchorDate,
             event.recurrence,
             event.notes,
@@ -151,11 +159,13 @@ export function createSQLiteRepositories(db: SQLiteDatabase): {
       async update(event) {
         await db.runAsync(
           `UPDATE events
-           SET type = ?, title = ?, anchor_date = ?, recurrence = ?, notes = ?, is_archived = ?, updated_at = ?
+           SET type = ?, title = ?, relation = ?, profile_image_uri = ?, anchor_date = ?, recurrence = ?, notes = ?, is_archived = ?, updated_at = ?
            WHERE id = ?`,
           [
             event.type,
             event.title,
+            event.relation,
+            event.profileImageUri,
             event.anchorDate,
             event.recurrence,
             event.notes,

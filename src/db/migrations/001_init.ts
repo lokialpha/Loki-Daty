@@ -3,6 +3,8 @@ CREATE TABLE IF NOT EXISTS events (
   id TEXT PRIMARY KEY NOT NULL,
   type TEXT NOT NULL,
   title TEXT NOT NULL,
+  relation TEXT,
+  profile_image_uri TEXT,
   anchor_date TEXT NOT NULL,
   recurrence TEXT NOT NULL DEFAULT 'yearly',
   notes TEXT,

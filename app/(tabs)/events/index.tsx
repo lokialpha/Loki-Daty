@@ -1,15 +1,17 @@
 import { useCallback, useDeferredValue, useState } from 'react';
 
-import { Link, router, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
 
 import { Page } from '../../../src/components/page';
 import { SectionCard } from '../../../src/components/section-card';
@@ -21,7 +23,7 @@ import {
 } from '../../../src/features/events/data/service';
 import type { EventListItem, EventType } from '../../../src/features/events/domain/types';
 import { useTheme } from '../../../src/theme/provider';
-import { spacing, type ThemeColors } from '../../../src/theme/tokens';
+import { radius, spacing, type ThemeColors } from '../../../src/theme/tokens';
 
 type EventFilter = 'all' | EventType;
 type EventSort = 'upcoming' | 'title_asc' | 'title_desc' | 'longest_wait';
@@ -54,6 +56,8 @@ export default function EventsListScreen() {
   const [archivedItems, setArchivedItems] = useState<EventListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchVisible, setIsSearchVisible] = useState(false);
+  const [isOptionsVisible, setIsOptionsVisible] = useState(false);
   const [activeFilter, setActiveFilter] = useState<EventFilter>('all');
   const [activeSort, setActiveSort] = useState<EventSort>('upcoming');
   const [activeScope, setActiveScope] = useState<EventScope>('active');
@@ -70,6 +74,7 @@ export default function EventsListScreen() {
             listEventItems(db),
             listArchivedEventItems(db),
           ]);
+
           if (active) {
             setActiveItems(nextActiveItems);
             setArchivedItems(nextArchivedItems);
@@ -97,202 +102,163 @@ export default function EventsListScreen() {
   const sourceItems = activeScope === 'archived' ? archivedItems : activeItems;
   const totalItems = activeItems.length + archivedItems.length;
   const normalizedQuery = deferredSearchQuery.trim().toLowerCase();
-  const filteredItems = sourceItems.filter((item) => {
-    if (activeFilter !== 'all' && item.type !== activeFilter) {
-      return false;
-    }
+  const visibleItems = [...sourceItems]
+    .filter((item) => {
+      if (activeFilter !== 'all' && item.type !== activeFilter) {
+        return false;
+      }
 
-    if (!normalizedQuery) {
-      return true;
-    }
+      if (!normalizedQuery) {
+        return true;
+      }
 
-    const searchable = [
-      item.title,
-      item.type,
-      item.recurrence,
-      item.notes ?? '',
-    ]
-      .join(' ')
-      .toLowerCase();
+      const searchable = [
+        item.title,
+        item.relation ?? '',
+        item.type,
+        item.recurrence,
+        item.notes ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
 
-    return searchable.includes(normalizedQuery);
-  });
-  const visibleItems = [...filteredItems].sort((left, right) => {
-    if (activeSort === 'title_asc') {
-      return left.title.localeCompare(right.title);
-    }
+      return searchable.includes(normalizedQuery);
+    })
+    .sort((left, right) => {
+      if (activeSort === 'title_asc') {
+        return left.title.localeCompare(right.title);
+      }
 
-    if (activeSort === 'title_desc') {
-      return right.title.localeCompare(left.title);
-    }
+      if (activeSort === 'title_desc') {
+        return right.title.localeCompare(left.title);
+      }
 
-    if (activeSort === 'longest_wait') {
-      const daysComparison = right.computed.daysUntil - left.computed.daysUntil;
-      if (daysComparison !== 0) {
-        return daysComparison;
+      if (activeSort === 'longest_wait') {
+        const daysComparison = right.computed.daysUntil - left.computed.daysUntil;
+        if (daysComparison !== 0) {
+          return daysComparison;
+        }
+
+        return left.title.localeCompare(right.title);
+      }
+
+      const nextDateComparison = left.computed.nextOccurrenceDate.localeCompare(
+        right.computed.nextOccurrenceDate
+      );
+      if (nextDateComparison !== 0) {
+        return nextDateComparison;
       }
 
       return left.title.localeCompare(right.title);
-    }
-
-    const nextDateComparison = left.computed.nextOccurrenceDate.localeCompare(
-      right.computed.nextOccurrenceDate
-    );
-    if (nextDateComparison !== 0) {
-      return nextDateComparison;
-    }
-
-    return left.title.localeCompare(right.title);
-  });
-  const hasActiveFilters = searchQuery.trim().length > 0 || activeFilter !== 'all';
+    });
+  const hasRefinements = searchQuery.trim().length > 0 || activeFilter !== 'all' || activeSort !== 'upcoming';
   const visibleScopeLabel = activeScope === 'archived' ? 'archived' : 'active';
 
+  function closeSearch() {
+    setSearchQuery('');
+    setIsSearchVisible(false);
+  }
+
+  function resetOptions() {
+    setActiveFilter('all');
+    setActiveSort('upcoming');
+  }
+
   return (
-    <Page
-      title="Events"
-      subtitle="Browse active and archived birthdays, anniversaries, and custom dates stored on this device."
-    >
-      <Link href="/events/new" asChild>
-        <Pressable style={styles.button}>
-          <Text style={styles.buttonText}>
-            {totalItems === 0 ? 'Create First Event' : 'Add Another Event'}
-          </Text>
-        </Pressable>
-      </Link>
-
-      {!loading && totalItems > 0 ? (
-        <SectionCard
-          eyebrow="Manage"
-          title="Search, filter, and switch views"
-          description="Work through active events or browse your archive without mixing the two together."
-        >
-          <View style={styles.searchBlock}>
-            <View style={styles.sortSection}>
-              <Text style={styles.sortLabel}>View</Text>
-              <View style={styles.filterRow}>
-                {EVENT_SCOPE_OPTIONS.map((option) => {
-                  const selected = activeScope === option.value;
-
-                  return (
-                    <Pressable
-                      key={option.value}
-                      onPress={() => {
-                        setActiveScope(option.value);
-                      }}
-                      style={[
-                        styles.filterChip,
-                        selected ? styles.filterChipActive : styles.filterChipIdle,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          selected ? styles.filterChipTextActive : styles.filterChipTextIdle,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <TextInput
-              autoCapitalize="none"
-              autoCorrect={false}
-              clearButtonMode="while-editing"
-              onChangeText={setSearchQuery}
-              placeholder={`Search ${visibleScopeLabel} events...`}
-              placeholderTextColor={colors.textMuted}
-              style={styles.searchInput}
-              value={searchQuery}
+    <Page title="All Events" subtitle="" showHero={false}>
+      <View style={styles.header}>
+        <View style={styles.headerActions}>
+          <Pressable
+            accessibilityLabel="Add event"
+            onPress={() => {
+              router.push('/events/new');
+            }}
+            style={[styles.iconButton, styles.primaryIconButton]}
+          >
+            <Ionicons color={colors.accentText} name="add" size={20} />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Search events"
+            onPress={() => {
+              setIsSearchVisible((current) => !current);
+            }}
+            style={[
+              styles.iconButton,
+              isSearchVisible ? styles.iconButtonActive : styles.iconButtonIdle,
+            ]}
+          >
+            <Ionicons
+              color={isSearchVisible ? colors.accent : colors.textPrimary}
+              name="search"
+              size={18}
             />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Filter and sort events"
+            onPress={() => {
+              setIsOptionsVisible(true);
+            }}
+            style={[
+              styles.iconButton,
+              hasRefinements ? styles.iconButtonActive : styles.iconButtonIdle,
+            ]}
+          >
+            <Ionicons
+              color={hasRefinements ? colors.accent : colors.textPrimary}
+              name="options-outline"
+              size={18}
+            />
+          </Pressable>
+        </View>
+      </View>
 
-            <View style={styles.filterRow}>
-              {EVENT_FILTER_OPTIONS.map((option) => {
-                const selected = activeFilter === option.value;
-
-                return (
-                  <Pressable
-                    key={option.value}
-                    onPress={() => {
-                      setActiveFilter(option.value);
-                    }}
-                    style={[
-                      styles.filterChip,
-                      selected ? styles.filterChipActive : styles.filterChipIdle,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.filterChipText,
-                        selected ? styles.filterChipTextActive : styles.filterChipTextIdle,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.sortSection}>
-              <Text style={styles.sortLabel}>Sort by</Text>
-              <View style={styles.filterRow}>
-                {EVENT_SORT_OPTIONS.map((option) => {
-                  const selected = activeSort === option.value;
-
-                  return (
-                    <Pressable
-                      key={option.value}
-                      onPress={() => {
-                        setActiveSort(option.value);
-                      }}
-                      style={[
-                        styles.filterChip,
-                        selected ? styles.filterChipActive : styles.filterChipIdle,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          selected ? styles.filterChipTextActive : styles.filterChipTextIdle,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.resultsRow}>
-              <Text style={styles.resultsText}>
-                {visibleItems.length === sourceItems.length && !hasActiveFilters
-                  ? `${sourceItems.length} ${visibleScopeLabel} event${
-                      sourceItems.length === 1 ? '' : 's'
-                    }`
-                  : `Showing ${visibleItems.length} of ${sourceItems.length} ${visibleScopeLabel} event${
-                      sourceItems.length === 1 ? '' : 's'
-                    }`}
-              </Text>
-
-              {hasActiveFilters ? (
-                <Pressable
-                  onPress={() => {
-                    setSearchQuery('');
-                    setActiveFilter('all');
-                  }}
-                >
-                  <Text style={styles.clearText}>Clear</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
-        </SectionCard>
+      {isSearchVisible ? (
+        <View style={styles.searchShell}>
+          <Ionicons color={colors.textMuted} name="search" size={18} />
+          <TextInput
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoFocus
+            clearButtonMode="while-editing"
+            onChangeText={setSearchQuery}
+            placeholder={`Search ${visibleScopeLabel} events`}
+            placeholderTextColor={colors.textMuted}
+            style={styles.searchInput}
+            value={searchQuery}
+          />
+          <Pressable accessibilityLabel="Close search" onPress={closeSearch}>
+            <Ionicons color={colors.textMuted} name="close" size={18} />
+          </Pressable>
+        </View>
       ) : null}
+
+      <View style={styles.scopeToggle}>
+        {EVENT_SCOPE_OPTIONS.map((option) => {
+          const selected = activeScope === option.value;
+
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => {
+                setActiveScope(option.value);
+              }}
+              style={[
+                styles.scopeButton,
+                selected ? styles.scopeButtonActive : styles.scopeButtonIdle,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.scopeButtonText,
+                  selected ? styles.scopeButtonTextActive : styles.scopeButtonTextIdle,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {loading ? (
         <View style={styles.loadingState}>
@@ -305,7 +271,7 @@ export default function EventsListScreen() {
         <SectionCard
           eyebrow="Empty state"
           title="No saved events"
-          description="Create your first event to start tracking upcoming dates and local reminders."
+          description="Use the add button above to create your first event."
         />
       ) : null}
 
@@ -313,7 +279,7 @@ export default function EventsListScreen() {
         <SectionCard
           eyebrow="Active"
           title="No active events"
-          description="Everything is currently archived. Switch to Archived to restore one back into your main timeline."
+          description="Everything is currently archived. Switch to Archived whenever you want to restore one."
         />
       ) : null}
 
@@ -321,19 +287,19 @@ export default function EventsListScreen() {
         <SectionCard
           eyebrow="Archive"
           title="No archived events"
-          description="Archived events will appear here after you archive them from the event detail screen."
+          description="Archived events will appear here after you archive them from an event detail screen."
         />
       ) : null}
 
       {!loading && sourceItems.length > 0 && visibleItems.length === 0 ? (
         <SectionCard
           eyebrow="No matches"
-          title="Nothing matched this search"
-          description={`Try a different keyword, or clear the active filter to see every ${visibleScopeLabel} event again.`}
+          title="Nothing matched"
+          description={`Try a different search or reset the active filters for your ${visibleScopeLabel} events.`}
         />
       ) : null}
 
-      {!loading && sourceItems.length > 0 ? (
+      {!loading && visibleItems.length > 0 ? (
         <View style={styles.list}>
           {visibleItems.map((item) => (
             <EventCard
@@ -346,105 +312,293 @@ export default function EventsListScreen() {
           ))}
         </View>
       ) : null}
+
+      <Modal
+        animationType="slide"
+        onRequestClose={() => {
+          setIsOptionsVisible(false);
+        }}
+        transparent
+        visible={isOptionsVisible}
+      >
+        <View style={styles.sheetRoot}>
+          <Pressable
+            onPress={() => {
+              setIsOptionsVisible(false);
+            }}
+            style={styles.sheetBackdrop}
+          />
+          <View style={styles.sheetCard}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Filter & Sort</Text>
+              {activeFilter !== 'all' || activeSort !== 'upcoming' ? (
+                <Pressable onPress={resetOptions}>
+                  <Text style={styles.sheetResetText}>Reset</Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <View style={styles.sheetSection}>
+              <Text style={styles.sheetSectionLabel}>Type</Text>
+              <View style={styles.sheetOptionList}>
+                {EVENT_FILTER_OPTIONS.map((option) => {
+                  const selected = activeFilter === option.value;
+
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => {
+                        setActiveFilter(option.value);
+                      }}
+                      style={[
+                        styles.sheetOption,
+                        selected ? styles.sheetOptionSelected : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sheetOptionText,
+                          selected ? styles.sheetOptionTextSelected : null,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                      {selected ? (
+                        <Ionicons color={colors.accent} name="checkmark" size={18} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.sheetSection}>
+              <Text style={styles.sheetSectionLabel}>Sort by</Text>
+              <View style={styles.sheetOptionList}>
+                {EVENT_SORT_OPTIONS.map((option) => {
+                  const selected = activeSort === option.value;
+
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => {
+                        setActiveSort(option.value);
+                      }}
+                      style={[
+                        styles.sheetOption,
+                        selected ? styles.sheetOptionSelected : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sheetOptionText,
+                          selected ? styles.sheetOptionTextSelected : null,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                      {selected ? (
+                        <Ionicons color={colors.accent} name="checkmark" size={18} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <Pressable
+              onPress={() => {
+                setIsOptionsVisible(false);
+              }}
+              style={styles.sheetDoneButton}
+            >
+              <Text style={styles.sheetDoneButtonText}>Done</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </Page>
   );
 }
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    list: {
-      gap: spacing.md,
+    header: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
     },
-    searchBlock: {
-      gap: spacing.md,
-      marginTop: spacing.sm,
+    headerActions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    iconButton: {
+      alignItems: 'center',
+      borderRadius: 999,
+      height: 42,
+      justifyContent: 'center',
+      width: 42,
+    },
+    primaryIconButton: {
+      backgroundColor: colors.accent,
+    },
+    iconButtonIdle: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderWidth: 1,
+    },
+    iconButtonActive: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
+      borderWidth: 1,
+    },
+    searchShell: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
     searchInput: {
+      color: colors.textPrimary,
+      flex: 1,
+      fontSize: 15,
+      minHeight: 48,
+      paddingVertical: spacing.sm,
+    },
+    scopeToggle: {
+      alignSelf: 'flex-start',
       backgroundColor: colors.surface,
       borderColor: colors.border,
       borderRadius: 999,
       borderWidth: 1,
-      color: colors.textPrimary,
-      fontSize: 16,
-      minHeight: 52,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.sm,
-    },
-    filterRow: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
+      padding: 4,
+    },
+    scopeButton: {
+      borderRadius: 999,
+      minHeight: 34,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.md,
+    },
+    scopeButtonActive: {
+      backgroundColor: colors.accentSoft,
+    },
+    scopeButtonIdle: {
+      backgroundColor: 'transparent',
+    },
+    scopeButtonText: {
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    scopeButtonTextActive: {
+      color: colors.accent,
+    },
+    scopeButtonTextIdle: {
+      color: colors.textMuted,
+    },
+    list: {
       gap: spacing.sm,
     },
-    sortSection: {
+    loadingState: {
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: spacing.xl,
+    },
+    loadingText: {
+      color: colors.textMuted,
+      fontSize: 14,
+    },
+    sheetRoot: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    sheetBackdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: 'rgba(20, 14, 8, 0.28)',
+    },
+    sheetCard: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      gap: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      paddingBottom: spacing.lg,
+      paddingTop: spacing.sm,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      backgroundColor: colors.border,
+      borderRadius: 999,
+      height: 5,
+      width: 56,
+    },
+    sheetHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    sheetTitle: {
+      color: colors.textPrimary,
+      fontSize: 20,
+      fontWeight: '800',
+    },
+    sheetResetText: {
+      color: colors.accent,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    sheetSection: {
       gap: spacing.sm,
     },
-    sortLabel: {
+    sheetSectionLabel: {
       color: colors.textMuted,
       fontSize: 12,
       fontWeight: '700',
       letterSpacing: 0.6,
       textTransform: 'uppercase',
     },
-    filterChip: {
-      borderRadius: 999,
-      minHeight: 40,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.xs,
+    sheetOptionList: {
+      gap: spacing.sm,
     },
-    filterChipActive: {
-      backgroundColor: colors.accent,
-    },
-    filterChipIdle: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.border,
-      borderWidth: 1,
-    },
-    filterChipText: {
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    filterChipTextActive: {
-      color: colors.accentText,
-    },
-    filterChipTextIdle: {
-      color: colors.textPrimary,
-    },
-    resultsRow: {
+    sheetOption: {
       alignItems: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
       flexDirection: 'row',
       justifyContent: 'space-between',
+      minHeight: 52,
+      paddingHorizontal: spacing.md,
     },
-    resultsText: {
-      color: colors.textMuted,
-      fontSize: 13,
+    sheetOptionSelected: {
+      borderColor: colors.accent,
+    },
+    sheetOptionText: {
+      color: colors.textPrimary,
+      fontSize: 15,
       fontWeight: '600',
     },
-    clearText: {
+    sheetOptionTextSelected: {
       color: colors.accent,
-      fontSize: 13,
-      fontWeight: '700',
     },
-    button: {
+    sheetDoneButton: {
       alignItems: 'center',
       backgroundColor: colors.accent,
       borderRadius: 999,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
+      justifyContent: 'center',
+      minHeight: 50,
+      marginTop: spacing.xs,
     },
-    buttonText: {
+    sheetDoneButtonText: {
       color: colors.accentText,
-      fontSize: 16,
+      fontSize: 15,
       fontWeight: '700',
-    },
-    loadingState: {
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.lg,
-    },
-    loadingText: {
-      color: colors.textMuted,
-      fontSize: 14,
     },
   });
 }

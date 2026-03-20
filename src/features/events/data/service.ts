@@ -16,6 +16,7 @@ import {
   createReminderPresetDrafts,
   normalizeReminderPresets,
 } from '../../../lib/notifications/presets';
+import { clearAllStoredEventImages } from '../lib/media';
 import type {
   AppearancePreference,
   EventDetailRecord,
@@ -101,6 +102,8 @@ function buildEventListItem(event: EventRecord, reminders: ReminderRecord[], lea
   return {
     id: event.id,
     title: event.title,
+    relation: event.relation,
+    profileImageUri: event.profileImageUri,
     type: event.type,
     anchorDate: event.anchorDate,
     recurrence: event.recurrence,
@@ -259,6 +262,7 @@ export async function getEventFormValues(db: SQLiteDatabase, eventId: string): P
 
   return {
     title: detail.event.title,
+    relation: detail.event.relation ?? '',
     type: detail.event.type,
     anchorDate: detail.event.anchorDate,
     notes: detail.event.notes ?? '',
@@ -273,6 +277,7 @@ export function getDefaultEventFormValues(
 ): EventFormValues {
   return {
     title: '',
+    relation: '',
     type: 'birthday',
     anchorDate: '',
     notes: '',
@@ -294,6 +299,8 @@ export async function createEventFromForm(
   const event: EventRecord = {
     id: eventId,
     title: values.title.trim(),
+    relation: values.relation.trim() || null,
+    profileImageUri: null,
     type: values.type,
     anchorDate: values.anchorDate,
     recurrence: values.type !== 'birthday' && values.repeatMonthly ? 'monthly' : 'yearly',
@@ -321,6 +328,28 @@ export async function createEventFromForm(
   return { eventId, permissionStatus };
 }
 
+export async function updateEventProfileImage(
+  db: SQLiteDatabase,
+  eventId: string,
+  profileImageUri: string | null
+) {
+  const repositories = createSQLiteRepositories(db);
+  const existing = await repositories.events.getById(eventId);
+
+  if (!existing) {
+    return null;
+  }
+
+  const nextEvent: EventRecord = {
+    ...existing,
+    profileImageUri,
+    updatedAt: nowIso(),
+  };
+
+  await repositories.events.update(nextEvent);
+  return getEventDetail(db, eventId);
+}
+
 export async function updateEventFromForm(
   db: SQLiteDatabase,
   eventId: string,
@@ -337,6 +366,7 @@ export async function updateEventFromForm(
   const event: EventRecord = {
     ...existing,
     title: values.title.trim(),
+    relation: values.relation.trim() || null,
     type: values.type,
     anchorDate: values.anchorDate,
     recurrence: values.type !== 'birthday' && values.repeatMonthly ? 'monthly' : 'yearly',
@@ -387,6 +417,7 @@ export async function deleteEvent(db: SQLiteDatabase, eventId: string) {
     await repositories.reminders.removeByEventId(eventId);
     await repositories.events.remove(eventId);
   });
+  clearAllStoredEventImages(eventId);
 }
 
 export async function archiveEvent(db: SQLiteDatabase, eventId: string) {

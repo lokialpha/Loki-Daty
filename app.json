@@ -22,7 +22,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.lokialpha.lokidaty"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -36,7 +37,11 @@
       "@react-native-community/datetimepicker"
     ],
     "extra": {
-      "seedSampleData": false
+      "seedSampleData": false,
+      "router": {},
+      "eas": {
+        "projectId": "4914c028-5066-4d65-ba2a-0832b3e8f060"
+      }
     }
   }
 }

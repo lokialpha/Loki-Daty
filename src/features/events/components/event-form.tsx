@@ -153,7 +153,25 @@ export function EventForm({
             label="Title"
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder="Mom birthday"
+            placeholder="Alex"
+            returnKeyType="next"
+            value={value}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="relation"
+        render={({ field: { value, onChange, onBlur } }) => (
+          <FormField
+            autoCapitalize="words"
+            error={errors.relation?.message}
+            hint="Optional. Example: Mom, partner, best friend."
+            label="Relation"
+            onBlur={onBlur}
+            onChangeText={onChange}
+            placeholder="Mom"
             returnKeyType="next"
             value={value}
           />

@@ -7,12 +7,15 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Page } from '../../src/components/page';
 import { HOME_BUCKETS } from '../../src/constants/home';
 import { isReleasedSQLiteHandleError } from '../../src/db/errors';
+import { EventAvatar } from '../../src/features/events/components/event-avatar';
+import { GreetingBox } from '../../src/features/events/components/greeting-box';
 import {
   getHomeSections,
   refreshNotificationPermissionStatus,
   type HomeSection,
 } from '../../src/features/events/data/service';
 import type { EventListItem, EventType, HomeBucket } from '../../src/features/events/domain/types';
+import { createOfflineGreetingDraft } from '../../src/features/events/lib/greetings';
 import { formatDisplayDate } from '../../src/lib/dates/date-only';
 import { useTheme } from '../../src/theme/provider';
 import { radius, spacing, type ThemeColors } from '../../src/theme/tokens';
@@ -91,6 +94,7 @@ export default function HomeScreen() {
       : nextItem
         ? `${nextItem.title} is next on ${formatDisplayDate(nextItem.computed.nextOccurrenceDate)}.`
         : 'Your saved dates are organized into short, readable buckets.';
+  const greetingDraft = createOfflineGreetingDraft(nextItem ?? null);
   const stats: DashboardStat[] = [
     { label: 'Saved', value: String(totalEvents) },
     { label: 'Reminders', value: String(remindersEnabledCount) },
@@ -141,16 +145,21 @@ export default function HomeScreen() {
                 </Text>
               </View>
             </View>
-            <Text style={styles.featuredTitle}>{nextItem.title}</Text>
             <Text style={styles.featuredMeta}>
               {formatDisplayDate(nextItem.computed.nextOccurrenceDate)}
             </Text>
-            <Text style={styles.featuredMeta}>{getEventSummaryLabel(nextItem)}</Text>
-            <Text style={styles.featuredMeta}>
-              {nextItem.remindersEnabled
-                ? `${nextItem.reminderCount} reminder preset${nextItem.reminderCount === 1 ? '' : 's'}`
-                : 'Reminders off'}
-            </Text>
+            <View style={styles.featuredIdentity}>
+              <EventAvatar imageUri={nextItem.profileImageUri} label={nextItem.title} size={56} />
+              <View style={styles.featuredIdentityCopy}>
+                <Text style={styles.featuredTitle}>{nextItem.title}</Text>
+                <Text style={styles.featuredMeta}>{getEventSummaryLabel(nextItem)}</Text>
+                <Text style={styles.featuredMeta}>
+                  {nextItem.remindersEnabled
+                    ? `${nextItem.reminderCount} reminder preset${nextItem.reminderCount === 1 ? '' : 's'}`
+                    : 'Reminders off'}
+                </Text>
+              </View>
+            </View>
           </Pressable>
         ) : null}
 
@@ -173,6 +182,16 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       </View>
+
+      <GreetingBox
+        description={
+          nextItem
+            ? `Using ${nextItem.title} and its saved milestone data from this device.`
+            : 'Using the built-in generic template until you save an event.'
+        }
+        message={greetingDraft.message}
+        title={nextItem ? 'Suggested Greeting For Next Up' : 'Suggested Greeting Template'}
+      />
 
       {loading ? (
         <View style={styles.loadingState}>
@@ -264,12 +283,7 @@ export default function HomeScreen() {
                         style={styles.previewRow}
                       >
                         <View style={styles.previewRowCopy}>
-                          <View
-                            style={[
-                              styles.previewTypeDot,
-                              { backgroundColor: getTypeAccentColor(item.type, colors) },
-                            ]}
-                          />
+                          <EventAvatar imageUri={item.profileImageUri} label={item.title} size={40} />
                           <View style={styles.previewRowText}>
                             <Text style={styles.previewRowTitle}>{item.title}</Text>
                             <Text style={styles.previewRowMeta}>
@@ -365,18 +379,6 @@ function getTypeBackgroundColor(type: EventType, colors: ThemeColors) {
   }
 
   return colors.customSoft;
-}
-
-function getTypeAccentColor(type: EventType, colors: ThemeColors) {
-  if (type === 'birthday') {
-    return colors.celebrateCoral;
-  }
-
-  if (type === 'anniversary') {
-    return colors.celebrateBlue;
-  }
-
-  return colors.celebrateTeal;
 }
 
 function getBucketBackgroundColor(bucket: HomeBucket, colors: ThemeColors) {
@@ -516,6 +518,16 @@ function createStyles(colors: ThemeColors) {
       color: colors.textPrimary,
       fontSize: 22,
       fontWeight: '800',
+    },
+    featuredIdentity: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginTop: spacing.sm,
+    },
+    featuredIdentityCopy: {
+      flex: 1,
+      gap: 2,
     },
     featuredMeta: {
       color: colors.textSecondary,
@@ -694,11 +706,6 @@ function createStyles(colors: ThemeColors) {
       flex: 1,
       flexDirection: 'row',
       gap: spacing.sm,
-    },
-    previewTypeDot: {
-      borderRadius: 999,
-      height: 12,
-      width: 12,
     },
     previewRowText: {
       flex: 1,

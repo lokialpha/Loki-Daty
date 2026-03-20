@@ -31,6 +31,7 @@ function RootNavigator() {
         <Stack.Screen name="events/new" options={{ title: 'Add Event' }} />
         <Stack.Screen name="events/[eventId]" options={{ title: 'Event Details' }} />
         <Stack.Screen name="events/[eventId]/edit" options={{ title: 'Edit Event' }} />
+        <Stack.Screen name="settings/reminders" options={{ title: 'Reminder Settings' }} />
       </Stack>
     </>
   );

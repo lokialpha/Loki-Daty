@@ -20,6 +20,8 @@ export type EventRecord = {
   id: string;
   type: EventType;
   title: string;
+  relation: string | null;
+  profileImageUri: string | null;
   anchorDate: string;
   recurrence: Recurrence;
   notes: string | null;
@@ -62,6 +64,7 @@ export type EventComputedValues = {
 
 export type EventFormValues = {
   title: string;
+  relation: string;
   type: EventType;
   anchorDate: string;
   notes: string;
@@ -77,6 +80,8 @@ export type EventFormData = Omit<EventFormValues, 'reminderPresets'> & {
 export type EventListItem = {
   id: string;
   title: string;
+  relation: string | null;
+  profileImageUri: string | null;
   type: EventType;
   anchorDate: string;
   recurrence: Recurrence;

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Page } from '../../src/components/page';
 import { SectionCard } from '../../src/components/section-card';
 import { isReleasedSQLiteHandleError } from '../../src/db/errors';
+import { EventAvatar } from '../../src/features/events/components/event-avatar';
+import { GreetingBox } from '../../src/features/events/components/greeting-box';
 import {
   archiveEvent,
   deleteEvent,
@@ -14,11 +16,11 @@ import {
   restoreEvent,
 } from '../../src/features/events/data/service';
 import type { EventDetailRecord } from '../../src/features/events/domain/types';
+import { createOfflineGreetingDraft } from '../../src/features/events/lib/greetings';
 import { formatDisplayDate } from '../../src/lib/dates/date-only';
 import {
   type DurationCountMode,
   formatDurationBreakdownByMode,
-  formatDurationBreakdown,
   getDurationBreakdownFromAnchor,
 } from '../../src/lib/dates/event-metrics';
 import { useTheme } from '../../src/theme/provider';
@@ -42,12 +44,13 @@ export default function EventDetailScreen() {
         return;
       }
 
-      const eventId = resolvedEventId;
+      const nextEventId = resolvedEventId;
       let active = true;
+
       async function load() {
         try {
           setLoading(true);
-          const nextDetail = await getEventDetail(db, eventId);
+          const nextDetail = await getEventDetail(db, nextEventId);
           if (active) {
             setDetail(nextDetail);
             setLoading(false);
@@ -212,58 +215,147 @@ export default function EventDetailScreen() {
     );
   }
 
-  const anniversaryDuration =
-    detail.event.type === 'anniversary'
-      ? getDurationBreakdownFromAnchor(detail.event.anchorDate)
-      : null;
   const anchorDuration = getDurationBreakdownFromAnchor(detail.event.anchorDate);
   const anchorDurationLabel = formatDurationBreakdownByMode(
     detail.event.anchorDate,
     durationMode
   );
   const actionBusy = processingAction !== null;
-  const reminderDescription = detail.event.isArchived
-    ? detail.remindersEnabled
-      ? `This archived event keeps its reminder presets, but no local notifications are scheduled until you restore it.\n${detail.reminders
-          .map(
-            (reminder) =>
-              `${reminder.daysBefore} day${reminder.daysBefore === 1 ? '' : 's'} before at ${reminder.timeLocal}`
-          )
-          .join('\n')}`
-      : 'No reminder presets are saved for this archived event.'
-    : detail.remindersEnabled
-      ? detail.reminders
-          .map(
-            (reminder) =>
-              `${reminder.daysBefore} day${reminder.daysBefore === 1 ? '' : 's'} before at ${reminder.timeLocal}`
-          )
-          .join('\n')
-      : 'No local reminders are scheduled for this event.';
+  const nextOccurrenceLabel = formatDisplayDate(detail.computed.nextOccurrenceDate);
+  const countdownLabel = getCountdownLabel(detail.computed.daysUntil);
+  const recurrenceLabel =
+    detail.event.recurrence === 'monthly' ? 'Monthly repeat' : 'Yearly repeat';
+  const heroMetaLabel = detail.event.relation
+    ? `${detail.event.relation} • ${recurrenceLabel}`
+    : recurrenceLabel;
+  const heroSummary = buildHeroSummary(detail, nextOccurrenceLabel);
+  const overviewRows = [
+    {
+      label: 'Next milestone',
+      value: buildMilestoneLabel(detail),
+    },
+    {
+      label: 'From anchor',
+      value: `${anchorDuration.isFuture ? 'Starts in' : 'Elapsed'} ${anchorDurationLabel}`,
+    },
+    {
+      label: 'Last occurrence',
+      value: detail.computed.previousOccurrenceDate
+        ? formatDisplayDate(detail.computed.previousOccurrenceDate)
+        : 'Not yet occurred',
+    },
+    {
+      label: 'Reminders',
+      value: buildReminderStatusLabel(detail),
+    },
+  ];
+  const detailsRows = [
+    ...(detail.event.relation
+      ? [{ label: 'Relation', value: detail.event.relation }]
+      : []),
+    {
+      label: 'Anchor date',
+      value: formatDisplayDate(detail.event.anchorDate),
+    },
+    {
+      label: 'Repeat',
+      value: detail.event.recurrence === 'monthly' ? 'Monthly on this day' : 'Yearly',
+    },
+  ];
+  const greetingDraft = createOfflineGreetingDraft({
+    ...detail.event,
+    computed: detail.computed,
+  });
 
   return (
     <Page
       title="Event Details"
       subtitle={`${detail.event.title} is stored locally with all milestone values derived on-device.`}
+      showHero={false}
     >
+      <View style={styles.heroCard}>
+        <View style={styles.heroMedia}>
+          <View style={styles.heroHeaderRow}>
+            <View style={styles.heroBadgeRow}>
+              <View style={styles.heroBadge}>
+                <Text style={styles.heroBadgeText}>{formatEventTypeLabel(detail.event.type)}</Text>
+              </View>
+              {detail.event.isArchived ? (
+                <View style={styles.heroArchivedBadge}>
+                  <Text style={styles.heroArchivedBadgeText}>Archived</Text>
+                </View>
+              ) : null}
+            </View>
+            {!detail.event.isArchived ? (
+              <Pressable
+                disabled={actionBusy}
+                onPress={() => {
+                  router.push(`/events/${resolvedEventId}/edit`);
+                }}
+                style={[styles.heroEditAction, actionBusy ? styles.actionDisabled : null]}
+              >
+                <Text style={styles.heroEditActionText}>Edit</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <View style={styles.heroIdentityRow}>
+            <EventAvatar
+              imageUri={detail.event.profileImageUri}
+              label={detail.event.title}
+              size={78}
+            />
+            <View style={styles.heroCopy}>
+              <Text style={styles.heroTitle}>{detail.event.title}</Text>
+              <Text style={styles.heroSubtitle}>{heroMetaLabel}</Text>
+              <Text style={styles.heroSummary}>{heroSummary}</Text>
+            </View>
+          </View>
+
+          <View style={styles.heroStatRow}>
+            <View style={styles.heroStatCard}>
+              <Text style={styles.heroStatLabel}>Next</Text>
+              <Text style={styles.heroStatValue}>{nextOccurrenceLabel}</Text>
+            </View>
+            <View style={[styles.heroStatCard, styles.heroStatCardHighlight]}>
+              <Text style={styles.heroStatLabel}>Countdown</Text>
+              <Text style={styles.heroStatValue}>{countdownLabel}</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+
       {detail.event.isArchived ? (
-        <SectionCard
-          eyebrow="Status"
-          title="Archived"
-          description="Archived events stay out of Home and the active list until you restore them."
-        />
+        <View style={styles.noticeCard}>
+          <Text style={styles.noticeTitle}>Archived</Text>
+          <Text style={styles.noticeText}>
+            Archived events stay out of Home and the active list until you restore them.
+          </Text>
+        </View>
       ) : null}
-      <SectionCard
-        eyebrow={detail.event.type}
-        title="Next occurrence"
-        description={`${formatDisplayDate(detail.computed.nextOccurrenceDate)} • ${detail.computed.daysUntil === 0 ? 'Today' : `${detail.computed.daysUntil} day${detail.computed.daysUntil === 1 ? '' : 's'} left`}`}
-      />
-      <SectionCard
-        eyebrow="Count-up"
-        title="Count from anchor date"
-        description={
-          `${anchorDuration.isFuture ? 'Starts in' : 'Elapsed'} ${anchorDurationLabel}.`
-        }
-      >
+
+      <View style={styles.panel}>
+        <Text style={styles.panelEyebrow}>Overview</Text>
+        <Text style={styles.panelTitle}>At a glance</Text>
+        <Text style={styles.panelDescription}>
+          The most useful milestone and reminder details without the extra noise.
+        </Text>
+        <View style={styles.summaryList}>
+          {overviewRows.map((row) => (
+            <View key={row.label} style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>{row.label}</Text>
+              <Text style={styles.summaryValue}>{row.value}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.panel}>
+        <Text style={styles.panelEyebrow}>Timeline</Text>
+        <Text style={styles.panelTitle}>Count from anchor date</Text>
+        <Text style={styles.panelDescription}>
+          {`${anchorDuration.isFuture ? 'Starts in' : 'Elapsed'} ${anchorDurationLabel}.`}
+        </Text>
         <View style={styles.modeRow}>
           {COUNT_MODE_OPTIONS.map((option) => (
             <Pressable
@@ -294,87 +386,95 @@ export default function EventDetailScreen() {
             ? `Most recent occurrence: ${detail.computed.daysSinceLastOccurrence} day${detail.computed.daysSinceLastOccurrence === 1 ? '' : 's'} since ${formatDisplayDate(detail.computed.previousOccurrenceDate)}.`
             : 'This event has not happened yet.'}
         </Text>
-      </SectionCard>
-      {detail.event.type === 'birthday' && detail.computed.turningAge !== null ? (
-        <SectionCard
-          eyebrow="Birthday"
-          title="Age turning"
-          description={`${detail.event.title} turns ${detail.computed.turningAge} on the next occurrence.`}
-        />
-      ) : null}
-      {detail.event.type === 'anniversary' && detail.computed.anniversaryYearCount !== null ? (
-        <SectionCard
-          eyebrow="Anniversary"
-          title="Year count"
-          description={
-            anniversaryDuration
-              ? `${anniversaryDuration.isFuture ? 'Starts in' : 'Elapsed'} ${formatDurationBreakdown(anniversaryDuration)}.\nNext milestone: ${detail.event.title} reaches ${detail.computed.anniversaryYearCount} year${detail.computed.anniversaryYearCount === 1 ? '' : 's'} on ${formatDisplayDate(detail.computed.nextOccurrenceDate)}.`
-              : `${detail.event.title} reaches ${detail.computed.anniversaryYearCount} year${detail.computed.anniversaryYearCount === 1 ? '' : 's'} on the next occurrence.`
-          }
-        />
-      ) : null}
-      {detail.event.type === 'anniversary' && detail.computed.anniversaryMonthCount !== null ? (
-        <SectionCard
-          eyebrow="Anniversary"
-          title="Month count"
-          description={`${detail.event.title} reaches ${detail.computed.anniversaryMonthCount} month${detail.computed.anniversaryMonthCount === 1 ? '' : 's'} on ${formatDisplayDate(detail.computed.nextOccurrenceDate)}.`}
-        />
-      ) : null}
-      <SectionCard
-        eyebrow="Anchor"
-        title="Saved event data"
-        description={`Anchor date: ${formatDisplayDate(detail.event.anchorDate)}\nRepeat: ${detail.event.recurrence === 'monthly' ? 'Monthly on this day' : 'Yearly'}${detail.event.notes ? `\nNotes: ${detail.event.notes}` : ''}`}
-      />
-      <SectionCard
-        eyebrow="Reminders"
-        title={
-          detail.event.isArchived
-            ? detail.remindersEnabled
-              ? 'Reminder presets saved'
-              : 'Reminders disabled'
-            : detail.remindersEnabled
-              ? 'Reminders enabled'
-              : 'Reminders disabled'
-        }
-        description={reminderDescription}
-      />
-      <View style={styles.actionStack}>
-        <View style={styles.actions}>
-          {!detail.event.isArchived ? (
-            <Link href={`/events/${resolvedEventId}/edit`} asChild>
-              <Pressable
-                disabled={actionBusy}
-                style={[styles.primaryAction, actionBusy ? styles.actionDisabled : null]}
-              >
-                <Text style={styles.primaryActionText}>Edit Event</Text>
-              </Pressable>
-            </Link>
-          ) : null}
-          <Pressable
-            disabled={actionBusy}
-            onPress={detail.event.isArchived ? confirmRestore : confirmArchive}
-            style={[
-              detail.event.isArchived ? styles.primaryAction : styles.secondaryAction,
-              actionBusy ? styles.actionDisabled : null,
-            ]}
-          >
-            <Text
-              style={
-                detail.event.isArchived
-                  ? styles.primaryActionText
-                  : styles.secondaryActionText
-              }
-            >
-              {processingAction === 'archive'
-                ? 'Archiving...'
-                : processingAction === 'restore'
-                  ? 'Restoring...'
-                  : detail.event.isArchived
-                    ? 'Restore Event'
-                    : 'Archive Event'}
-            </Text>
-          </Pressable>
+      </View>
+
+      <View style={styles.panel}>
+        <Text style={styles.panelEyebrow}>Details</Text>
+        <Text style={styles.panelTitle}>Saved event data</Text>
+        <Text style={styles.panelDescription}>
+          The stored fields behind this event and how recurrence is calculated.
+        </Text>
+        <View style={styles.summaryList}>
+          {detailsRows.map((row) => (
+            <View key={row.label} style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>{row.label}</Text>
+              <Text style={styles.summaryValue}>{row.value}</Text>
+            </View>
+          ))}
         </View>
+        <View style={styles.noteCard}>
+          <Text style={styles.noteLabel}>Notes</Text>
+          <Text style={styles.noteText}>{detail.event.notes || 'No notes saved for this event.'}</Text>
+        </View>
+      </View>
+
+      <View style={styles.panel}>
+        <Text style={styles.panelEyebrow}>Reminders</Text>
+        <Text style={styles.panelTitle}>
+          {detail.remindersEnabled ? 'Saved reminder presets' : 'Reminders off'}
+        </Text>
+        <Text style={styles.panelDescription}>
+          {detail.event.isArchived
+            ? 'Reminder presets stay attached while archived, but local schedules pause until you restore the event.'
+            : 'These local reminder presets are attached to this event.'}
+        </Text>
+        {detail.remindersEnabled ? (
+          <View style={styles.reminderList}>
+            {detail.reminders.map((reminder) => (
+              <View key={reminder.id} style={styles.reminderRow}>
+                <View style={styles.reminderRowCopy}>
+                  <Text style={styles.reminderRowTitle}>
+                    {reminder.daysBefore} day{reminder.daysBefore === 1 ? '' : 's'} before
+                  </Text>
+                  <Text style={styles.reminderRowSubtitle}>Local reminder preset</Text>
+                </View>
+                <Text style={styles.reminderRowValue}>{reminder.timeLocal}</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateText}>
+              {detail.event.isArchived
+                ? 'No reminder presets were saved before this event was archived.'
+                : 'No local reminder presets are scheduled for this event.'}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      <GreetingBox
+        description="Generated fully offline from this saved event and its computed milestone values."
+        message={greetingDraft.message}
+        title="Suggested Greeting"
+      />
+
+      <View style={styles.actionStack}>
+        <Pressable
+          disabled={actionBusy}
+          onPress={detail.event.isArchived ? confirmRestore : confirmArchive}
+          style={[
+            detail.event.isArchived ? styles.primaryAction : styles.secondaryAction,
+            actionBusy ? styles.actionDisabled : null,
+          ]}
+        >
+          <Text
+            style={
+              detail.event.isArchived
+                ? styles.primaryActionText
+                : styles.secondaryActionText
+            }
+          >
+            {processingAction === 'archive'
+              ? 'Archiving...'
+              : processingAction === 'restore'
+                ? 'Restoring...'
+                : detail.event.isArchived
+                  ? 'Restore Event'
+                  : 'Archive Event'}
+          </Text>
+        </Pressable>
+
         <Pressable
           disabled={actionBusy}
           onPress={confirmDelete}
@@ -395,13 +495,318 @@ const COUNT_MODE_OPTIONS: Array<{ key: DurationCountMode; label: string }> = [
   { key: 'daily', label: 'Daily' },
 ];
 
+function formatEventTypeLabel(type: EventDetailRecord['event']['type']) {
+  if (type === 'birthday') {
+    return 'Birthday';
+  }
+
+  if (type === 'anniversary') {
+    return 'Anniversary';
+  }
+
+  return 'Custom';
+}
+
+function getCountdownLabel(daysUntil: number) {
+  return daysUntil === 0 ? 'Today' : `${daysUntil} day${daysUntil === 1 ? '' : 's'} left`;
+}
+
+function buildMilestoneLabel(detail: EventDetailRecord) {
+  if (detail.event.type === 'birthday' && detail.computed.turningAge !== null) {
+    return `Turns ${detail.computed.turningAge}`;
+  }
+
+  if (detail.event.type === 'anniversary') {
+    if (detail.event.recurrence === 'monthly' && detail.computed.anniversaryMonthCount !== null) {
+      return `${detail.computed.anniversaryMonthCount} month${detail.computed.anniversaryMonthCount === 1 ? '' : 's'}`;
+    }
+
+    if (detail.computed.anniversaryYearCount !== null) {
+      return `${detail.computed.anniversaryYearCount} year${detail.computed.anniversaryYearCount === 1 ? '' : 's'}`;
+    }
+  }
+
+  return detail.event.recurrence === 'monthly' ? 'Monthly repeat' : 'Yearly repeat';
+}
+
+function buildReminderStatusLabel(detail: EventDetailRecord) {
+  if (!detail.remindersEnabled) {
+    return 'Off';
+  }
+
+  return `${detail.reminders.length} preset${detail.reminders.length === 1 ? '' : 's'} saved`;
+}
+
+function buildHeroSummary(detail: EventDetailRecord, nextOccurrenceLabel: string) {
+  if (detail.event.type === 'birthday' && detail.computed.turningAge !== null) {
+    return `${detail.event.title} turns ${detail.computed.turningAge} on ${nextOccurrenceLabel}.`;
+  }
+
+  if (detail.event.type === 'anniversary') {
+    if (detail.event.recurrence === 'monthly' && detail.computed.anniversaryMonthCount !== null) {
+      return `${detail.event.title} reaches ${detail.computed.anniversaryMonthCount} month${detail.computed.anniversaryMonthCount === 1 ? '' : 's'} on ${nextOccurrenceLabel}.`;
+    }
+
+    if (detail.computed.anniversaryYearCount !== null) {
+      return `${detail.event.title} reaches ${detail.computed.anniversaryYearCount} year${detail.computed.anniversaryYearCount === 1 ? '' : 's'} on ${nextOccurrenceLabel}.`;
+    }
+  }
+
+  return `Next saved milestone lands on ${nextOccurrenceLabel}.`;
+}
+
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    actionStack: {
-      gap: spacing.md,
+    heroCard: {
+      overflow: 'hidden',
     },
-    actions: {
+    heroMedia: {
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
+      borderRadius: 28,
+      borderWidth: 1,
+      minHeight: 228,
+      padding: spacing.lg,
+    },
+    heroHeaderRow: {
+      alignItems: 'center',
       flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    heroBadgeRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.xs,
+    },
+    heroBadge: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: 999,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+    },
+    heroBadgeText: {
+      color: colors.textPrimary,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    heroArchivedBadge: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 999,
+      borderWidth: 1,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+    },
+    heroArchivedBadgeText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    heroEditAction: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 999,
+      borderWidth: 1,
+      justifyContent: 'center',
+      minHeight: 34,
+      minWidth: 74,
+      paddingHorizontal: spacing.md,
+    },
+    heroEditActionText: {
+      color: colors.textPrimary,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    heroIdentityRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginTop: spacing.xl,
+    },
+    heroCopy: {
+      flex: 1,
+      gap: spacing.xs,
+    },
+    heroTitle: {
+      color: colors.textPrimary,
+      fontSize: 28,
+      fontWeight: '800',
+      lineHeight: 34,
+    },
+    heroSubtitle: {
+      color: colors.textSecondary,
+      fontSize: 15,
+      lineHeight: 22,
+    },
+    heroSummary: {
+      color: colors.textPrimary,
+      fontSize: 15,
+      fontWeight: '600',
+      lineHeight: 22,
+    },
+    heroStatRow: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      marginTop: spacing.lg,
+    },
+    heroStatCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 18,
+      borderWidth: 1,
+      flex: 1,
+      gap: 4,
+      padding: spacing.md,
+    },
+    heroStatCardHighlight: {
+      backgroundColor: colors.countdownSoft,
+      borderColor: colors.countdownSoft,
+    },
+    heroStatLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+    },
+    heroStatValue: {
+      color: colors.textPrimary,
+      fontSize: 16,
+      fontWeight: '700',
+      lineHeight: 22,
+    },
+    noticeCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 18,
+      borderWidth: 1,
+      gap: spacing.xs,
+      padding: spacing.md,
+    },
+    noticeTitle: {
+      color: colors.textPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    noticeText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    panel: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 20,
+      borderWidth: 1,
+      gap: spacing.sm,
+      padding: spacing.lg,
+    },
+    panelEyebrow: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+    },
+    panelTitle: {
+      color: colors.textPrimary,
+      fontSize: 18,
+      fontWeight: '700',
+    },
+    panelDescription: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    summaryList: {
+      gap: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    summaryRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: spacing.md,
+      justifyContent: 'space-between',
+    },
+    summaryLabel: {
+      color: colors.textMuted,
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '600',
+      lineHeight: 18,
+    },
+    summaryValue: {
+      color: colors.textPrimary,
+      flex: 1,
+      flexShrink: 1,
+      fontSize: 14,
+      fontWeight: '700',
+      lineHeight: 20,
+      textAlign: 'right',
+    },
+    noteCard: {
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 16,
+      gap: spacing.xs,
+      marginTop: spacing.xs,
+      padding: spacing.md,
+    },
+    noteLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+    },
+    noteText: {
+      color: colors.textPrimary,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    reminderList: {
+      gap: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    reminderRow: {
+      alignItems: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 16,
+      flexDirection: 'row',
+      gap: spacing.md,
+      justifyContent: 'space-between',
+      padding: spacing.md,
+    },
+    reminderRowCopy: {
+      flex: 1,
+      gap: 2,
+    },
+    reminderRowTitle: {
+      color: colors.textPrimary,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    reminderRowSubtitle: {
+      color: colors.textSecondary,
+      fontSize: 13,
+    },
+    reminderRowValue: {
+      color: colors.textPrimary,
+      fontSize: 15,
+      fontWeight: '800',
+    },
+    emptyState: {
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: 16,
+      marginTop: spacing.xs,
+      padding: spacing.md,
+    },
+    emptyStateText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    actionStack: {
       gap: spacing.md,
     },
     modeRow: {
@@ -413,8 +818,8 @@ function createStyles(colors: ThemeColors) {
       alignItems: 'center',
       borderRadius: 999,
       flex: 1,
-      minHeight: 42,
       justifyContent: 'center',
+      minHeight: 42,
       paddingHorizontal: spacing.sm,
     },
     modeButtonActive: {
@@ -445,8 +850,8 @@ function createStyles(colors: ThemeColors) {
       alignItems: 'center',
       backgroundColor: colors.accent,
       borderRadius: 999,
-      flex: 1,
       justifyContent: 'center',
+      minHeight: 52,
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.md,
     },
@@ -461,8 +866,8 @@ function createStyles(colors: ThemeColors) {
       borderColor: colors.border,
       borderRadius: 999,
       borderWidth: 1,
-      flex: 1,
       justifyContent: 'center',
+      minHeight: 52,
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.md,
     },
@@ -476,6 +881,7 @@ function createStyles(colors: ThemeColors) {
       backgroundColor: colors.dangerSoft,
       borderRadius: 999,
       justifyContent: 'center',
+      minHeight: 52,
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.md,
     },

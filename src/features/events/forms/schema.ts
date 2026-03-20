@@ -5,6 +5,7 @@ import { isValidDateOnly } from '../../../lib/dates/date-only';
 
 export const eventFormSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(80, 'Keep the title under 80 characters'),
+  relation: z.string().max(60, 'Keep the relation under 60 characters'),
   type: z.enum(['birthday', 'anniversary', 'custom']),
   anchorDate: z.string().refine(isValidDateOnly, 'Use YYYY-MM-DD'),
   notes: z.string().max(500, 'Keep notes under 500 characters'),
@@ -38,6 +39,7 @@ export function validateEventFormValues(values: EventFormValues) {
   return eventFormSchema.safeParse({
     ...values,
     title: values.title.trim(),
+    relation: values.relation.trim(),
     notes: values.notes.trim(),
     reminderPresets: values.reminderPresets.map((preset) => ({
       daysBefore: preset.daysBefore.trim(),
