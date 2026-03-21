@@ -10,6 +10,10 @@ import { isReleasedSQLiteHandleError } from '../../src/db/errors';
 import { EventAvatar } from '../../src/features/events/components/event-avatar';
 import { GreetingBox } from '../../src/features/events/components/greeting-box';
 import {
+  NextEventSpotlightCard,
+  type SpotlightStat,
+} from '../../src/features/events/components/next-event-spotlight-card';
+import {
   getHomeSections,
   refreshNotificationPermissionStatus,
   type HomeSection,
@@ -21,11 +25,6 @@ import { useTheme } from '../../src/theme/provider';
 import { radius, spacing, type ThemeColors } from '../../src/theme/tokens';
 
 const HOME_PREVIEW_LIMIT = 2;
-
-type DashboardStat = {
-  label: string;
-  value: string;
-};
 
 type BucketSummary = {
   key: HomeBucket;
@@ -87,15 +86,8 @@ export default function HomeScreen() {
     description: bucket.description,
     count: sections.find((section) => section.key === bucket.key)?.items.length ?? 0,
   }));
-  const heroTitle = getHeroTitle(totalEvents, todayCount, dueSoonCount);
-  const heroDescription =
-    totalEvents === 0
-      ? 'Track birthdays, anniversaries, and important dates with a home view that stays intentionally brief.'
-      : nextItem
-        ? `${nextItem.title} is next on ${formatDisplayDate(nextItem.computed.nextOccurrenceDate)}.`
-        : 'Your saved dates are organized into short, readable buckets.';
   const greetingDraft = createOfflineGreetingDraft(nextItem ?? null);
-  const stats: DashboardStat[] = [
+  const stats: SpotlightStat[] = [
     { label: 'Saved', value: String(totalEvents) },
     { label: 'Reminders', value: String(remindersEnabledCount) },
     { label: 'Due Soon', value: String(dueSoonCount) },
@@ -107,81 +99,24 @@ export default function HomeScreen() {
       subtitle="Offline-first tracker for birthdays, anniversaries, and important dates."
       showHero={false}
     >
-      <View style={styles.heroCard}>
-        <View style={[styles.heroOrb, styles.heroOrbLarge]} />
-        <View style={[styles.heroOrb, styles.heroOrbSmall]} />
-        <Text style={styles.heroEyebrow}>Home Overview</Text>
-        <Text style={styles.heroTitle}>{heroTitle}</Text>
-        <Text style={styles.heroDescription}>{heroDescription}</Text>
+      <NextEventSpotlightCard
+        item={nextItem}
+        loading={loading}
+        onAddEvent={() => {
+          router.push('/events/new');
+        }}
+        onSeeAll={() => {
+          router.push('/events');
+        }}
+        onViewDetails={() => {
+          if (!nextItem) {
+            return;
+          }
 
-        <View style={styles.statsRow}>
-          {stats.map((stat) => (
-            <View key={stat.label} style={styles.statCard}>
-              <Text style={styles.statValue}>{stat.value}</Text>
-              <Text style={styles.statLabel}>{stat.label}</Text>
-            </View>
-          ))}
-        </View>
-
-        {nextItem ? (
-          <Pressable
-            onPress={() => {
-              router.push(`/events/${nextItem.id}`);
-            }}
-            style={styles.featuredCard}
-          >
-            <View style={styles.featuredHeader}>
-              <View
-                style={[
-                  styles.featuredTypePill,
-                  { backgroundColor: getTypeBackgroundColor(nextItem.type, colors) },
-                ]}
-              >
-                <Text style={styles.featuredTypeText}>{formatEventType(nextItem.type)}</Text>
-              </View>
-              <View style={styles.featuredCountdownPill}>
-                <Text style={styles.featuredCountdownText}>
-                  {formatCountdownLabel(nextItem.computed.daysUntil)}
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.featuredMeta}>
-              {formatDisplayDate(nextItem.computed.nextOccurrenceDate)}
-            </Text>
-            <View style={styles.featuredIdentity}>
-              <EventAvatar imageUri={nextItem.profileImageUri} label={nextItem.title} size={56} />
-              <View style={styles.featuredIdentityCopy}>
-                <Text style={styles.featuredTitle}>{nextItem.title}</Text>
-                <Text style={styles.featuredMeta}>{getEventSummaryLabel(nextItem)}</Text>
-                <Text style={styles.featuredMeta}>
-                  {nextItem.remindersEnabled
-                    ? `${nextItem.reminderCount} reminder preset${nextItem.reminderCount === 1 ? '' : 's'}`
-                    : 'Reminders off'}
-                </Text>
-              </View>
-            </View>
-          </Pressable>
-        ) : null}
-
-        <View style={styles.heroActions}>
-          <Pressable
-            onPress={() => {
-              router.push('/events/new');
-            }}
-            style={styles.primaryAction}
-          >
-            <Text style={styles.primaryActionText}>Add Event</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              router.push('/events');
-            }}
-            style={styles.secondaryAction}
-          >
-            <Text style={styles.secondaryActionText}>All Events</Text>
-          </Pressable>
-        </View>
-      </View>
+          router.push(`/events/${nextItem.id}`);
+        }}
+        stats={stats}
+      />
 
       <GreetingBox
         description={
@@ -197,16 +132,6 @@ export default function HomeScreen() {
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.accent} />
           <Text style={styles.loadingText}>Loading your dashboard...</Text>
-        </View>
-      ) : null}
-
-      {!loading && totalEvents === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>No saved events yet</Text>
-          <Text style={styles.emptyDescription}>
-            Start with one important date and the home dashboard will begin summarizing what
-            matters most.
-          </Text>
         </View>
       ) : null}
 
@@ -317,22 +242,6 @@ export default function HomeScreen() {
   );
 }
 
-function getHeroTitle(totalEvents: number, todayCount: number, dueSoonCount: number) {
-  if (totalEvents === 0) {
-    return 'Build your first timeline';
-  }
-
-  if (todayCount > 0) {
-    return `${todayCount} event${todayCount === 1 ? '' : 's'} happening today`;
-  }
-
-  if (dueSoonCount > 0) {
-    return `${dueSoonCount} date${dueSoonCount === 1 ? '' : 's'} coming up soon`;
-  }
-
-  return 'Your timeline looks calm';
-}
-
 function formatCountdownLabel(daysUntil: number) {
   if (daysUntil === 0) {
     return 'Today';
@@ -369,18 +278,6 @@ function getEventSummaryLabel(item: EventListItem) {
   return item.recurrence === 'monthly' ? 'Monthly repeat' : 'Yearly repeat';
 }
 
-function getTypeBackgroundColor(type: EventType, colors: ThemeColors) {
-  if (type === 'birthday') {
-    return colors.birthdaySoft;
-  }
-
-  if (type === 'anniversary') {
-    return colors.anniversarySoft;
-  }
-
-  return colors.customSoft;
-}
-
 function getBucketBackgroundColor(bucket: HomeBucket, colors: ThemeColors) {
   if (bucket === 'today') {
     return colors.birthdaySoft;
@@ -399,176 +296,6 @@ function getBucketBackgroundColor(bucket: HomeBucket, colors: ThemeColors) {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    heroCard: {
-      backgroundColor: colors.surfaceAlt,
-      borderColor: colors.border,
-      borderRadius: radius.xl,
-      borderWidth: 1,
-      marginBottom: spacing.md,
-      overflow: 'hidden',
-      padding: spacing.lg,
-      position: 'relative',
-    },
-    heroOrb: {
-      borderRadius: 999,
-      position: 'absolute',
-    },
-    heroOrbLarge: {
-      backgroundColor: colors.celebrateGold,
-      height: 140,
-      opacity: 0.18,
-      right: -24,
-      top: -24,
-      width: 140,
-    },
-    heroOrbSmall: {
-      backgroundColor: colors.celebrateTeal,
-      bottom: -18,
-      height: 86,
-      left: -18,
-      opacity: 0.18,
-      width: 86,
-    },
-    heroEyebrow: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 0.9,
-      marginBottom: spacing.xs,
-      textTransform: 'uppercase',
-    },
-    heroTitle: {
-      color: colors.textPrimary,
-      fontSize: 30,
-      fontWeight: '800',
-      lineHeight: 36,
-    },
-    heroDescription: {
-      color: colors.textSecondary,
-      fontSize: 15,
-      lineHeight: 22,
-      marginTop: spacing.sm,
-    },
-    statsRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-      marginTop: spacing.lg,
-    },
-    statCard: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      flex: 1,
-      minWidth: 92,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    statValue: {
-      color: colors.textPrimary,
-      fontSize: 22,
-      fontWeight: '800',
-    },
-    statLabel: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 0.6,
-      marginTop: 2,
-      textTransform: 'uppercase',
-    },
-    featuredCard: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      gap: spacing.xs,
-      marginTop: spacing.lg,
-      padding: spacing.lg,
-    },
-    featuredHeader: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: spacing.xs,
-    },
-    featuredTypePill: {
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    featuredTypeText: {
-      color: colors.textPrimary,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    featuredCountdownPill: {
-      backgroundColor: colors.countdownSoft,
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    featuredCountdownText: {
-      color: colors.countdownText,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    featuredTitle: {
-      color: colors.textPrimary,
-      fontSize: 22,
-      fontWeight: '800',
-    },
-    featuredIdentity: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: spacing.md,
-      marginTop: spacing.sm,
-    },
-    featuredIdentityCopy: {
-      flex: 1,
-      gap: 2,
-    },
-    featuredMeta: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    heroActions: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      marginTop: spacing.lg,
-    },
-    primaryAction: {
-      alignItems: 'center',
-      backgroundColor: colors.accent,
-      borderRadius: 999,
-      flex: 1,
-      justifyContent: 'center',
-      minHeight: 46,
-      paddingHorizontal: spacing.md,
-    },
-    primaryActionText: {
-      color: colors.accentText,
-      fontSize: 15,
-      fontWeight: '700',
-    },
-    secondaryAction: {
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: 999,
-      borderWidth: 1,
-      flex: 1,
-      justifyContent: 'center',
-      minHeight: 46,
-      paddingHorizontal: spacing.md,
-    },
-    secondaryActionText: {
-      color: colors.textPrimary,
-      fontSize: 15,
-      fontWeight: '700',
-    },
     loadingState: {
       alignItems: 'center',
       gap: spacing.sm,
@@ -577,24 +304,6 @@ function createStyles(colors: ThemeColors) {
     loadingText: {
       color: colors.textMuted,
       fontSize: 14,
-    },
-    emptyCard: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      gap: spacing.sm,
-      padding: spacing.lg,
-    },
-    emptyTitle: {
-      color: colors.textPrimary,
-      fontSize: 20,
-      fontWeight: '700',
-    },
-    emptyDescription: {
-      color: colors.textSecondary,
-      fontSize: 15,
-      lineHeight: 22,
     },
     sectionHeader: {
       gap: spacing.xs,

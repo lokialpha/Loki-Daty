@@ -158,7 +158,8 @@ The seed flow is still gated to development builds only.
 
 - Notification permission is required for local reminder scheduling
 - Reminder scheduling is designed for mobile usage
-- In the current implementation, Expo Go does not schedule reminders, so test notifications in a development build or production build
+- Local reminders can be tested with `expo-notifications` on a physical device, including Expo Go for local notification flows
+- Push notifications still require a development build or production build
 
 ## Scripts
 

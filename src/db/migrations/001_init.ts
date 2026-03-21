@@ -25,6 +25,20 @@ CREATE TABLE IF NOT EXISTS reminders (
   FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS notification_history (
+  id TEXT PRIMARY KEY NOT NULL,
+  event_id TEXT NOT NULL,
+  notification_id TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  scheduled_at TEXT NOT NULL,
+  triggered_at TEXT,
+  is_read INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   id TEXT PRIMARY KEY NOT NULL,
   default_reminder_time TEXT NOT NULL,
@@ -34,4 +48,10 @@ CREATE TABLE IF NOT EXISTS settings (
   notification_permission_status TEXT NOT NULL,
   appearance_preference TEXT NOT NULL DEFAULT 'system'
 );
+
+CREATE INDEX IF NOT EXISTS notification_history_event_id_idx
+  ON notification_history(event_id);
+
+CREATE INDEX IF NOT EXISTS notification_history_visibility_idx
+  ON notification_history(triggered_at DESC, is_read ASC, scheduled_at DESC);
 `;

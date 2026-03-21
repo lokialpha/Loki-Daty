@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../../../db/bootstrap';
 import { createSQLiteRepositories } from '../../../db/repositories/sqlite';
 import { createId } from '../../../lib/ids';
 import {
+  buildScheduledReminderNotificationSnapshots,
   cancelReminderNotificationsAsync,
   ensureNotificationPermissionAsync,
   getNotificationPermissionStatusAsync,
@@ -16,6 +17,7 @@ import {
   createReminderPresetDrafts,
   normalizeReminderPresets,
 } from '../../../lib/notifications/presets';
+import type { NotificationHistoryRecord } from '../../notifications/domain/types';
 import { clearAllStoredEventImages } from '../lib/media';
 import type {
   AppearancePreference,
@@ -137,6 +139,43 @@ function sortEventList(items: EventListItem[]) {
   });
 }
 
+function createNotificationHistoryRecords(
+  event: EventRecord,
+  reminders: ReminderRecord[],
+  leapDayPolicy: SettingsRecord['leapDayPolicy']
+): NotificationHistoryRecord[] {
+  const timestamp = nowIso();
+
+  return buildScheduledReminderNotificationSnapshots(
+    event,
+    reminders,
+    leapDayPolicy
+  ).map((snapshot) => ({
+    id: createId('notification_history'),
+    eventId: snapshot.eventId,
+    notificationId: snapshot.notificationId,
+    title: snapshot.title,
+    message: snapshot.message,
+    scheduledAt: snapshot.scheduledAt,
+    triggeredAt: null,
+    isRead: false,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }));
+}
+
+async function replacePendingNotificationHistoryForEvent(
+  repositories: ReturnType<typeof createSQLiteRepositories>,
+  event: EventRecord,
+  reminders: ReminderRecord[],
+  leapDayPolicy: SettingsRecord['leapDayPolicy']
+) {
+  await repositories.notificationHistory.replacePendingForEvent(
+    event.id,
+    createNotificationHistoryRecords(event, reminders, leapDayPolicy)
+  );
+}
+
 async function persistNotificationPermissionStatus(
   db: SQLiteDatabase,
   status: SettingsRecord['notificationPermissionStatus']
@@ -160,7 +199,15 @@ async function syncRemindersForEvent(
   await cancelReminderNotificationsAsync(previousReminders);
 
   if (reminders.length === 0) {
-    await repositories.reminders.replaceForEvent(event.id, []);
+    await db.withTransactionAsync(async () => {
+      await repositories.reminders.replaceForEvent(event.id, []);
+      await replacePendingNotificationHistoryForEvent(
+        repositories,
+        event,
+        [],
+        leapDayPolicy
+      );
+    });
     return 'undetermined' as const;
   }
 
@@ -168,10 +215,18 @@ async function syncRemindersForEvent(
   await persistNotificationPermissionStatus(db, permissionStatus);
 
   if (permissionStatus !== 'granted') {
-    await repositories.reminders.replaceForEvent(
-      event.id,
-      reminders.map((reminder) => ({ ...reminder, notificationId: null }))
-    );
+    await db.withTransactionAsync(async () => {
+      await repositories.reminders.replaceForEvent(
+        event.id,
+        reminders.map((reminder) => ({ ...reminder, notificationId: null }))
+      );
+      await replacePendingNotificationHistoryForEvent(
+        repositories,
+        event,
+        [],
+        leapDayPolicy
+      );
+    });
     return permissionStatus;
   }
 
@@ -180,7 +235,15 @@ async function syncRemindersForEvent(
     reminders,
     leapDayPolicy
   );
-  await repositories.reminders.replaceForEvent(event.id, scheduledReminders);
+  await db.withTransactionAsync(async () => {
+    await repositories.reminders.replaceForEvent(event.id, scheduledReminders);
+    await replacePendingNotificationHistoryForEvent(
+      repositories,
+      event,
+      scheduledReminders,
+      leapDayPolicy
+    );
+  });
   return permissionStatus;
 }
 
@@ -386,6 +449,12 @@ export async function updateEventFromForm(
         eventId,
         clearReminderNotificationIds(reminders)
       );
+      await replacePendingNotificationHistoryForEvent(
+        repositories,
+        event,
+        [],
+        settings.leapDayPolicy
+      );
     });
 
     return {
@@ -415,6 +484,7 @@ export async function deleteEvent(db: SQLiteDatabase, eventId: string) {
   await cancelReminderNotificationsAsync(reminders);
   await db.withTransactionAsync(async () => {
     await repositories.reminders.removeByEventId(eventId);
+    await repositories.notificationHistory.removeByEventId(eventId);
     await repositories.events.remove(eventId);
   });
   clearAllStoredEventImages(eventId);
@@ -441,6 +511,7 @@ export async function archiveEvent(db: SQLiteDatabase, eventId: string) {
       eventId,
       clearReminderNotificationIds(reminders)
     );
+    await repositories.notificationHistory.replacePendingForEvent(eventId, []);
   });
 
   return true;
@@ -468,6 +539,7 @@ export async function restoreEvent(
   await repositories.events.update(restoredEvent);
 
   if (reminders.length === 0) {
+    await repositories.notificationHistory.replacePendingForEvent(eventId, []);
     return {
       eventId,
       permissionStatus: settings.notificationPermissionStatus,
@@ -597,19 +669,23 @@ export async function repairReminderSchedules(
   if (permissionStatus !== 'granted') {
     for (const event of events) {
       const eventReminders = remindersByEventId.get(event.id) ?? [];
-      if (eventReminders.length === 0) {
-        continue;
+      if (eventReminders.length > 0) {
+        await cancelReminderNotificationsAsync(eventReminders);
       }
 
-      await cancelReminderNotificationsAsync(eventReminders);
-      await repositories.reminders.replaceForEvent(
-        event.id,
-        eventReminders.map((reminder) => ({
-          ...reminder,
-          notificationId: null,
-          updatedAt: nowIso(),
-        }))
-      );
+      await db.withTransactionAsync(async () => {
+        if (eventReminders.length > 0) {
+          await repositories.reminders.replaceForEvent(
+            event.id,
+            eventReminders.map((reminder) => ({
+              ...reminder,
+              notificationId: null,
+              updatedAt: nowIso(),
+            }))
+          );
+        }
+        await repositories.notificationHistory.replacePendingForEvent(event.id, []);
+      });
     }
 
     return 0;
@@ -621,6 +697,7 @@ export async function repairReminderSchedules(
   for (const event of events) {
     const eventReminders = remindersByEventId.get(event.id) ?? [];
     if (eventReminders.length === 0) {
+      await repositories.notificationHistory.replacePendingForEvent(event.id, []);
       continue;
     }
 
@@ -631,6 +708,12 @@ export async function repairReminderSchedules(
       );
 
     if (!needsRepair) {
+      await replacePendingNotificationHistoryForEvent(
+        repositories,
+        event,
+        eventReminders,
+        settings.leapDayPolicy
+      );
       continue;
     }
 
@@ -644,7 +727,15 @@ export async function repairReminderSchedules(
       })),
       settings.leapDayPolicy
     );
-    await repositories.reminders.replaceForEvent(event.id, rescheduledReminders);
+    await db.withTransactionAsync(async () => {
+      await repositories.reminders.replaceForEvent(event.id, rescheduledReminders);
+      await replacePendingNotificationHistoryForEvent(
+        repositories,
+        event,
+        rescheduledReminders,
+        settings.leapDayPolicy
+      );
+    });
     repairedCount += 1;
   }
 

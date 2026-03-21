@@ -1,10 +1,18 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { Ionicons } from '@expo/vector-icons';
 import * as Linking from 'expo-linking';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking as NativeLinking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { Page } from '../../src/components/page';
 import { isReleasedSQLiteHandleError } from '../../src/db/errors';
@@ -22,6 +30,7 @@ import {
   updateLeapDayPolicy,
 } from '../../src/features/events/data/service';
 import type { AppearancePreference, ReminderPreset, SettingsRecord } from '../../src/features/events/domain/types';
+import { ensureNotificationPermissionAsync } from '../../src/lib/notifications/service';
 import { useTheme } from '../../src/theme/provider';
 import { radius, spacing, type ThemeColors } from '../../src/theme/tokens';
 
@@ -61,6 +70,8 @@ export default function SettingsScreen() {
   const [repairing, setRepairing] = useState(false);
   const [updatingAppearance, setUpdatingAppearance] = useState(false);
   const [updatingLeapDayPolicy, setUpdatingLeapDayPolicy] = useState(false);
+  const [updatingNotificationPermission, setUpdatingNotificationPermission] = useState(false);
+  const notificationSettingsReturnPendingRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,10 +81,34 @@ export default function SettingsScreen() {
         try {
           setLoading(true);
           await refreshNotificationPermissionStatus(db);
-          const nextSettings = await getSettingsSnapshot(db);
+          let nextSettings = await getSettingsSnapshot(db);
+          let repairedCount: number | null = null;
+
+          if (notificationSettingsReturnPendingRef.current) {
+            notificationSettingsReturnPendingRef.current = false;
+
+            if (nextSettings.notificationPermissionStatus === 'granted') {
+              repairedCount = await repairReminderSchedules(db, {
+                forceRescheduleAll: true,
+              });
+              nextSettings = await getSettingsSnapshot(db);
+            }
+          }
+
           if (active) {
             applySettingsSnapshot(nextSettings);
             setLoading(false);
+
+            if (repairedCount !== null) {
+              Alert.alert(
+                'Notifications enabled',
+                repairedCount === 0
+                  ? 'Notification access is on. Existing reminder schedules were already in sync.'
+                  : `Notification access is on. Rebuilt reminder schedules for ${repairedCount} event${
+                      repairedCount === 1 ? '' : 's'
+                    }.`
+              );
+            }
           }
         } catch (error) {
           if (!isReleasedSQLiteHandleError(error)) {
@@ -97,6 +132,82 @@ export default function SettingsScreen() {
   function applySettingsSnapshot(nextSettings: SettingsRecord) {
     setSettings(nextSettings);
     setThemePreference(nextSettings.appearancePreference);
+  }
+
+  async function syncReminderSchedulesAfterPermissionGrant(showAlert: boolean) {
+    const repairedCount = await repairReminderSchedules(db, {
+      forceRescheduleAll: true,
+    });
+    applySettingsSnapshot(await getSettingsSnapshot(db));
+
+    if (!showAlert) {
+      return;
+    }
+
+    Alert.alert(
+      'Notifications enabled',
+      repairedCount === 0
+        ? 'Notification access is on. Existing reminder schedules were already in sync.'
+        : `Notification access is on. Rebuilt reminder schedules for ${repairedCount} event${
+            repairedCount === 1 ? '' : 's'
+          }.`
+    );
+  }
+
+  async function handleOpenNotificationSettings() {
+    try {
+      notificationSettingsReturnPendingRef.current = true;
+      await NativeLinking.openSettings();
+    } catch (error) {
+      notificationSettingsReturnPendingRef.current = false;
+      Alert.alert(
+        'Unable to open settings',
+        error instanceof Error
+          ? error.message
+          : 'The system notification settings could not be opened.'
+      );
+    }
+  }
+
+  async function handleNotificationPermissionAction() {
+    setUpdatingNotificationPermission(true);
+    try {
+      const permissionStatus = await ensureNotificationPermissionAsync();
+
+      if (permissionStatus === 'granted') {
+        await syncReminderSchedulesAfterPermissionGrant(true);
+        return;
+      }
+
+      await refreshNotificationPermissionStatus(db);
+      applySettingsSnapshot(await getSettingsSnapshot(db));
+
+      Alert.alert(
+        'Notifications are off',
+        'Allow notification access for Loki - Daty in system settings if you want local reminder schedules to fire.',
+        [
+          {
+            text: 'Cancel',
+            style: 'cancel',
+          },
+          {
+            text: 'Open Settings',
+            onPress: () => {
+              void handleOpenNotificationSettings();
+            },
+          },
+        ]
+      );
+    } catch (error) {
+      Alert.alert(
+        'Unable to update notification access',
+        error instanceof Error
+          ? error.message
+          : 'Notification permission could not be updated right now.'
+      );
+    } finally {
+      setUpdatingNotificationPermission(false);
+    }
   }
 
   async function handleAppearancePreferenceChange(preference: AppearancePreference) {
@@ -363,6 +474,33 @@ export default function SettingsScreen() {
                 {permissionStatusLabel}
               </Text>
             </View>
+
+            {settings.notificationPermissionStatus !== 'granted' ? (
+              <>
+                <View style={styles.divider} />
+                <Pressable
+                  disabled={updatingNotificationPermission}
+                  onPress={() => {
+                    void handleNotificationPermissionAction();
+                  }}
+                  style={[
+                    styles.listRow,
+                    updatingNotificationPermission ? styles.rowDisabled : null,
+                  ]}
+                >
+                  <View style={styles.listCopy}>
+                    <Text style={styles.rowTitle}>Enable notifications</Text>
+                    <Text style={styles.rowDescription}>
+                      Ask the operating system for notification access or jump to app
+                      settings if access was already denied.
+                    </Text>
+                  </View>
+                  <Text style={styles.rowActionText}>
+                    {updatingNotificationPermission ? 'Working...' : 'Open'}
+                  </Text>
+                </Pressable>
+              </>
+            ) : null}
           </View>
         </View>
 

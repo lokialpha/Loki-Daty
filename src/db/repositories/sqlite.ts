@@ -5,6 +5,7 @@ import type {
   ReminderRecord,
   SettingsRecord,
 } from '../../features/events/domain/types';
+import type { NotificationHistoryRecord } from '../../features/notifications/domain/types';
 import {
   parseReminderPresets,
   serializeReminderPresets,
@@ -12,6 +13,7 @@ import {
 import { SETTINGS_ROW_ID } from '../bootstrap';
 import type {
   EventsRepository,
+  NotificationHistoryRepository,
   RemindersRepository,
   SettingsRepository,
 } from './contracts';
@@ -49,6 +51,23 @@ type SettingsRow = {
   leap_day_policy: SettingsRecord['leapDayPolicy'];
   notification_permission_status: SettingsRecord['notificationPermissionStatus'];
   appearance_preference: SettingsRecord['appearancePreference'];
+};
+
+type NotificationHistoryRow = {
+  id: string;
+  event_id: string;
+  notification_id: string;
+  title: string;
+  message: string;
+  scheduled_at: string;
+  triggered_at: string | null;
+  is_read: number;
+  created_at: string;
+  updated_at: string;
+};
+
+type CountRow = {
+  count: number;
 };
 
 function mapEventRow(row: EventRow): EventRecord {
@@ -92,8 +111,24 @@ function mapSettingsRow(row: SettingsRow): SettingsRecord {
   };
 }
 
+function mapNotificationHistoryRow(row: NotificationHistoryRow): NotificationHistoryRecord {
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    notificationId: row.notification_id,
+    title: row.title,
+    message: row.message,
+    scheduledAt: row.scheduled_at,
+    triggeredAt: row.triggered_at,
+    isRead: row.is_read === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export function createSQLiteRepositories(db: SQLiteDatabase): {
   events: EventsRepository;
+  notificationHistory: NotificationHistoryRepository;
   reminders: RemindersRepository;
   settings: SettingsRepository;
 } {
@@ -177,6 +212,144 @@ export function createSQLiteRepositories(db: SQLiteDatabase): {
       },
       async remove(id) {
         await db.runAsync('DELETE FROM events WHERE id = ?', [id]);
+      },
+    },
+    notificationHistory: {
+      async listDelivered() {
+        const rows = await db.getAllAsync<NotificationHistoryRow>(
+          `SELECT * FROM notification_history
+           WHERE triggered_at IS NOT NULL
+           ORDER BY is_read ASC, triggered_at DESC, scheduled_at DESC`
+        );
+        return rows.map(mapNotificationHistoryRow);
+      },
+      async countUnread() {
+        const row = await db.getFirstAsync<CountRow>(
+          `SELECT COUNT(*) AS count
+           FROM notification_history
+           WHERE triggered_at IS NOT NULL
+             AND is_read = 0`
+        );
+        return row?.count ?? 0;
+      },
+      async getByNotificationId(notificationId) {
+        const row = await db.getFirstAsync<NotificationHistoryRow>(
+          `SELECT * FROM notification_history
+           WHERE notification_id = ?`,
+          [notificationId]
+        );
+        return row ? mapNotificationHistoryRow(row) : null;
+      },
+      async upsert(record) {
+        await db.runAsync(
+          `INSERT INTO notification_history (
+            id,
+            event_id,
+            notification_id,
+            title,
+            message,
+            scheduled_at,
+            triggered_at,
+            is_read,
+            created_at,
+            updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(notification_id) DO UPDATE SET
+            event_id = excluded.event_id,
+            title = excluded.title,
+            message = excluded.message,
+            scheduled_at = excluded.scheduled_at,
+            triggered_at = excluded.triggered_at,
+            is_read = excluded.is_read,
+            updated_at = excluded.updated_at`,
+          [
+            record.id,
+            record.eventId,
+            record.notificationId,
+            record.title,
+            record.message,
+            record.scheduledAt,
+            record.triggeredAt,
+            Number(record.isRead),
+            record.createdAt,
+            record.updatedAt,
+          ]
+        );
+      },
+      async replacePendingForEvent(eventId, records) {
+        const timestamp = new Date().toISOString();
+
+        await db.runAsync(
+          `UPDATE notification_history
+           SET triggered_at = scheduled_at,
+               updated_at = ?
+           WHERE event_id = ?
+             AND triggered_at IS NULL
+             AND scheduled_at <= ?`,
+          [timestamp, eventId, timestamp]
+        );
+
+        await db.runAsync(
+          `DELETE FROM notification_history
+           WHERE event_id = ?
+             AND triggered_at IS NULL`,
+          [eventId]
+        );
+
+        for (const record of records) {
+          await db.runAsync(
+            `INSERT INTO notification_history (
+              id,
+              event_id,
+              notification_id,
+              title,
+              message,
+              scheduled_at,
+              triggered_at,
+              is_read,
+              created_at,
+              updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(notification_id) DO UPDATE SET
+              event_id = excluded.event_id,
+              title = excluded.title,
+              message = excluded.message,
+              scheduled_at = excluded.scheduled_at,
+              triggered_at = excluded.triggered_at,
+              is_read = excluded.is_read,
+              updated_at = excluded.updated_at`,
+            [
+              record.id,
+              record.eventId,
+              record.notificationId,
+              record.title,
+              record.message,
+              record.scheduledAt,
+              record.triggeredAt,
+              Number(record.isRead),
+              record.createdAt,
+              record.updatedAt,
+            ]
+          );
+        }
+      },
+      async remove(id) {
+        await db.runAsync('DELETE FROM notification_history WHERE id = ?', [id]);
+      },
+      async setReadState(id, isRead) {
+        await db.runAsync(
+          `UPDATE notification_history
+           SET is_read = ?,
+               updated_at = ?
+           WHERE id = ?`,
+          [Number(isRead), new Date().toISOString(), id]
+        );
+      },
+      async removeByEventId(eventId) {
+        await db.runAsync('DELETE FROM notification_history WHERE event_id = ?', [eventId]);
+      },
+      async removeAll() {
+        await db.runAsync('DELETE FROM notification_history');
       },
     },
     reminders: {

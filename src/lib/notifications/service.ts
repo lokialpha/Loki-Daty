@@ -1,5 +1,15 @@
-import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
+import {
+  getPermissionsAsync,
+  requestPermissionsAsync,
+} from 'expo-notifications/build/NotificationPermissions';
+import { setNotificationHandler } from 'expo-notifications/build/NotificationsHandler';
+import { SchedulableTriggerInputTypes } from 'expo-notifications/build/Notifications.types';
+import { cancelScheduledNotificationAsync } from 'expo-notifications/build/cancelScheduledNotificationAsync';
+import { getAllScheduledNotificationsAsync } from 'expo-notifications/build/getAllScheduledNotificationsAsync';
+import { scheduleNotificationAsync } from 'expo-notifications/build/scheduleNotificationAsync';
+import { setNotificationChannelAsync } from 'expo-notifications/build/setNotificationChannelAsync';
 
 import type {
   EventRecord,
@@ -14,33 +24,36 @@ import {
 } from '../dates/date-only';
 import { getNextOccurrenceDate } from '../dates/event-metrics';
 
-type NotificationsModule = typeof import('expo-notifications');
-
-let notificationsModulePromise: Promise<NotificationsModule | null> | null = null;
 let notificationHandlerConfigured = false;
+let notificationChannelPrepared = false;
+let notificationChannelUnavailable = false;
 
-function isExpoGo() {
-  return Constants.executionEnvironment === 'storeClient';
-}
+export type ReminderNotificationData = {
+  kind: 'event_reminder';
+  eventId: string;
+  scheduledAt: string;
+};
 
-async function getNotificationsModule() {
-  if (isExpoGo()) {
-    return null;
-  }
+export type ScheduledReminderNotificationSnapshot = {
+  eventId: string;
+  notificationId: string;
+  title: string;
+  message: string;
+  scheduledAt: string;
+};
 
-  if (!notificationsModulePromise) {
-    notificationsModulePromise = import('expo-notifications');
-  }
-
-  return notificationsModulePromise;
-}
-
-function toPermissionStatus(value: string): PermissionStatus {
-  if (value === 'granted') {
+function toPermissionStatus(
+  permissions: Partial<{
+    status: string;
+    granted: boolean;
+    canAskAgain: boolean;
+  }>
+): PermissionStatus {
+  if (permissions.granted) {
     return 'granted';
   }
 
-  if (value === 'denied') {
+  if (permissions.canAskAgain === false || permissions.status === 'denied') {
     return 'denied';
   }
 
@@ -48,13 +61,10 @@ function toPermissionStatus(value: string): PermissionStatus {
 }
 
 export async function prepareNotificationRuntimeAsync() {
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) {
-    return;
-  }
-
   if (!notificationHandlerConfigured) {
-    Notifications.setNotificationHandler({
+    // Avoid importing the package root in Expo Go on Android. SDK 55's root entry
+    // eagerly wires push-token listeners there, which crashes before local APIs run.
+    setNotificationHandler({
       handleNotification: async () => ({
         shouldPlaySound: true,
         shouldSetBadge: false,
@@ -69,59 +79,75 @@ export async function prepareNotificationRuntimeAsync() {
     return;
   }
 
-  await Notifications.setNotificationChannelAsync('default', {
-    name: 'Default',
-    importance: Notifications.AndroidImportance.DEFAULT,
-  });
-}
-
-export async function getNotificationPermissionStatusAsync() {
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) {
-    return 'undetermined';
-  }
-
-  const permissions = await Notifications.getPermissionsAsync();
-  return toPermissionStatus(permissions.status);
-}
-
-export async function getScheduledNotificationIdsAsync() {
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) {
-    return new Set<string>();
-  }
-
-  const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
-  return new Set(scheduledNotifications.map((notification) => notification.identifier));
-}
-
-export async function ensureNotificationPermissionAsync() {
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) {
-    return 'denied' as const;
-  }
-
-  const current = await Notifications.getPermissionsAsync();
-  if (current.status === 'granted') {
-    return 'granted' as const;
-  }
-
-  const requested = await Notifications.requestPermissionsAsync();
-  return toPermissionStatus(requested.status);
-}
-
-export async function cancelReminderNotificationsAsync(reminders: ReminderRecord[]) {
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) {
+  if (notificationChannelPrepared || notificationChannelUnavailable) {
     return;
   }
 
-  await Promise.all(
-    reminders
-      .map((reminder) => reminder.notificationId)
-      .filter((value): value is string => Boolean(value))
-      .map((notificationId) => Notifications.cancelScheduledNotificationAsync(notificationId))
-  );
+  try {
+    await setNotificationChannelAsync('default', {
+      name: 'Default',
+      importance: AndroidImportance.DEFAULT,
+    });
+    notificationChannelPrepared = true;
+  } catch {
+    // Some Android runtimes, including certain Expo Go builds, expose the API
+    // but fail native channel creation. Continue without hard-failing the app.
+    notificationChannelUnavailable = true;
+  }
+}
+
+export async function getNotificationPermissionStatusAsync() {
+  try {
+    const permissions = await getPermissionsAsync();
+    return toPermissionStatus(permissions);
+  } catch {
+    return 'undetermined';
+  }
+}
+
+export async function getScheduledNotificationIdsAsync() {
+  try {
+    const scheduledNotifications = await getAllScheduledNotificationsAsync();
+    return new Set(scheduledNotifications.map((notification) => notification.identifier));
+  } catch {
+    return new Set<string>();
+  }
+}
+
+export async function ensureNotificationPermissionAsync() {
+  await prepareNotificationRuntimeAsync();
+  let currentStatus: PermissionStatus = 'undetermined';
+
+  try {
+    const current = await getPermissionsAsync();
+    currentStatus = toPermissionStatus(current);
+  } catch {
+    return 'undetermined' as const;
+  }
+
+  if (currentStatus === 'granted') {
+    return 'granted' as const;
+  }
+
+  try {
+    const requested = await requestPermissionsAsync();
+    return toPermissionStatus(requested);
+  } catch {
+    return 'undetermined' as const;
+  }
+}
+
+export async function cancelReminderNotificationsAsync(reminders: ReminderRecord[]) {
+  try {
+    await Promise.all(
+      reminders
+        .map((reminder) => reminder.notificationId)
+        .filter((value): value is string => Boolean(value))
+        .map((notificationId) => cancelScheduledNotificationAsync(notificationId))
+    );
+  } catch {
+    // Ignore cancellation failures on runtimes that do not expose local notifications.
+  }
 }
 
 function buildNotificationTitle(event: EventRecord) {
@@ -150,52 +176,136 @@ function buildNotificationBody(
   return `${event.title} is in ${reminder.daysBefore} day${reminder.daysBefore === 1 ? '' : 's'}, on ${dateLabel}.`;
 }
 
+function resolveReminderSchedule(
+  event: EventRecord,
+  reminder: ReminderRecord,
+  leapDayPolicy: 'march_1' | 'feb_28',
+  referenceTime: Date
+) {
+  let occurrenceDate = getNextOccurrenceDate(event, todayDateOnly(), leapDayPolicy);
+  let triggerDate = buildReminderTriggerDate(occurrenceDate, reminder);
+
+  if (triggerDate <= referenceTime) {
+    occurrenceDate = getNextOccurrenceDate(
+      event,
+      shiftDateOnly(occurrenceDate, 1),
+      leapDayPolicy
+    );
+    triggerDate = buildReminderTriggerDate(occurrenceDate, reminder);
+  }
+
+  if (triggerDate <= referenceTime) {
+    return null;
+  }
+
+  return {
+    occurrenceDate,
+    triggerDate,
+  };
+}
+
+function buildReminderNotificationData(
+  eventId: string,
+  scheduledAt: string
+): ReminderNotificationData {
+  return {
+    kind: 'event_reminder',
+    eventId,
+    scheduledAt,
+  };
+}
+
+export function parseReminderNotificationData(
+  value: unknown
+): ReminderNotificationData | null {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+
+  const candidate = value as Partial<ReminderNotificationData>;
+  if (
+    candidate.kind !== 'event_reminder' ||
+    typeof candidate.eventId !== 'string' ||
+    typeof candidate.scheduledAt !== 'string'
+  ) {
+    return null;
+  }
+
+  return {
+    kind: candidate.kind,
+    eventId: candidate.eventId,
+    scheduledAt: candidate.scheduledAt,
+  };
+}
+
+export function buildScheduledReminderNotificationSnapshots(
+  event: EventRecord,
+  reminders: ReminderRecord[],
+  leapDayPolicy: 'march_1' | 'feb_28'
+): ScheduledReminderNotificationSnapshot[] {
+  const referenceTime = new Date();
+
+  return reminders.flatMap((reminder) => {
+    if (!reminder.notificationId) {
+      return [];
+    }
+
+    const schedule = resolveReminderSchedule(event, reminder, leapDayPolicy, referenceTime);
+    if (!schedule) {
+      return [];
+    }
+
+    return [
+      {
+        eventId: event.id,
+        notificationId: reminder.notificationId,
+        title: buildNotificationTitle(event),
+        message: buildNotificationBody(event, schedule.occurrenceDate, reminder),
+        scheduledAt: schedule.triggerDate.toISOString(),
+      },
+    ];
+  });
+}
+
 export async function scheduleReminderNotificationsAsync(
   event: EventRecord,
   reminders: ReminderRecord[],
   leapDayPolicy: 'march_1' | 'feb_28'
 ) {
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) {
-    return reminders.map((reminder) => ({
-      ...reminder,
-      notificationId: null,
-    }));
-  }
+  await prepareNotificationRuntimeAsync();
 
   const now = new Date();
   const scheduled: ReminderRecord[] = [];
 
   for (const reminder of reminders) {
-    let occurrence = getNextOccurrenceDate(event, todayDateOnly(), leapDayPolicy);
-    let triggerDate = buildReminderTriggerDate(occurrence, reminder);
+    const schedule = resolveReminderSchedule(event, reminder, leapDayPolicy, now);
 
-    if (triggerDate <= now) {
-      const nextOccurrence = getNextOccurrenceDate(
-        event,
-        shiftDateOnly(occurrence, 1),
-        leapDayPolicy
-      );
-      occurrence = nextOccurrence;
-      triggerDate = buildReminderTriggerDate(occurrence, reminder);
-    }
-
-    if (triggerDate <= now) {
+    if (!schedule) {
       scheduled.push({ ...reminder, notificationId: null });
       continue;
     }
 
-    const notificationId = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: buildNotificationTitle(event),
-        body: buildNotificationBody(event, occurrence, reminder),
-        sound: true,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: triggerDate,
-      },
-    });
+    const title = buildNotificationTitle(event);
+    const message = buildNotificationBody(event, schedule.occurrenceDate, reminder);
+    const scheduledAt = schedule.triggerDate.toISOString();
+
+    let notificationId: string | null = null;
+    try {
+      notificationId = await scheduleNotificationAsync({
+        content: {
+          title,
+          body: message,
+          data: buildReminderNotificationData(event.id, scheduledAt),
+          sound: true,
+        },
+        trigger: {
+          type: SchedulableTriggerInputTypes.DATE,
+          date: schedule.triggerDate,
+        },
+      });
+    } catch {
+      notificationId = null;
+    }
 
     scheduled.push({
       ...reminder,

@@ -11,9 +11,8 @@ import type {
   ReminderRecord,
   SettingsRecord,
 } from '../events/domain/types';
-import {
-  cancelReminderNotificationsAsync,
-} from '../../lib/notifications/service';
+import type { NotificationHistoryRecord } from '../notifications/domain/types';
+import { cancelReminderNotificationsAsync } from '../../lib/notifications/service';
 import {
   refreshNotificationPermissionStatus,
   repairReminderSchedules,
@@ -63,6 +62,19 @@ const settingsSchema = z.object({
     .default(DEFAULT_SETTINGS.appearancePreference),
 });
 
+const notificationHistorySchema = z.object({
+  id: z.string().min(1),
+  eventId: z.string().min(1),
+  notificationId: z.string().min(1),
+  title: z.string().min(1),
+  message: z.string(),
+  scheduledAt: z.string().min(1),
+  triggeredAt: z.string().min(1).nullable(),
+  isRead: z.boolean(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
 const backupPayloadSchema = z.object({
   version: z.literal(1),
   exportedAt: z.string().min(1),
@@ -70,6 +82,7 @@ const backupPayloadSchema = z.object({
   settings: settingsSchema,
   events: z.array(eventSchema),
   reminders: z.array(reminderSchema),
+  notificationHistory: z.array(notificationHistorySchema).default([]),
 });
 
 type BackupPayload = z.infer<typeof backupPayloadSchema>;
@@ -96,10 +109,11 @@ function groupRemindersByEventId(reminders: ReminderRecord[]) {
 
 export async function exportBackupAndShareAsync(db: SQLiteDatabase) {
   const repositories = createSQLiteRepositories(db);
-  const [settings, events, reminders] = await Promise.all([
+  const [settings, events, reminders, notificationHistory] = await Promise.all([
     repositories.settings.get(),
     repositories.events.listAll(),
     repositories.reminders.list(),
+    repositories.notificationHistory.listDelivered(),
   ]);
 
   const payload: BackupPayload = {
@@ -109,6 +123,7 @@ export async function exportBackupAndShareAsync(db: SQLiteDatabase) {
     settings: settings ?? DEFAULT_SETTINGS,
     events,
     reminders,
+    notificationHistory,
   };
 
   const backupDirectory = new Directory(Paths.cache, 'backups');
@@ -195,9 +210,14 @@ export async function importBackupAsync(
       ...reminder,
       notificationId: null,
     }));
+  const importedNotificationHistory: NotificationHistoryRecord[] =
+    pickedBackup.notificationHistory.filter(
+      (record) => importedEventIds.has(record.eventId) && record.triggeredAt !== null
+    );
   const remindersByEventId = groupRemindersByEventId(importedReminders);
 
   await db.withTransactionAsync(async () => {
+    await repositories.notificationHistory.removeAll();
     await db.runAsync('DELETE FROM reminders');
     await db.runAsync('DELETE FROM events');
     await repositories.settings.save(nextSettings);
@@ -215,6 +235,10 @@ export async function importBackupAsync(
         event.id,
         remindersByEventId.get(event.id) ?? []
       );
+    }
+
+    for (const record of importedNotificationHistory) {
+      await repositories.notificationHistory.upsert(record);
     }
   });
 

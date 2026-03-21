@@ -1,7 +1,16 @@
+import { useEffect, useState } from 'react';
+
 import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { AppState, StyleSheet, View } from 'react-native';
 
+import {
+  getUnreadNotificationCount,
+  subscribeNotificationHistory,
+} from '../../src/features/notifications/data/service';
 import { useTheme } from '../../src/theme/provider';
+import { type ThemeColors } from '../../src/theme/tokens';
 
 type TabIconProps = {
   color: string;
@@ -33,6 +42,34 @@ function EventsTabIcon({ color, size, focused }: TabIconProps) {
   );
 }
 
+function NotificationsTabIcon({
+  color,
+  size,
+  focused,
+  hasUnread,
+  colors,
+}: TabIconProps & {
+  hasUnread: boolean;
+  colors: ThemeColors;
+}) {
+  const styles = createStyles(colors);
+
+  return (
+    <View style={styles.iconShell}>
+      <SymbolView
+        name={
+          focused
+            ? { ios: 'bell.badge.fill', android: 'notifications', web: 'notifications' }
+            : { ios: 'bell', android: 'notifications', web: 'notifications' }
+        }
+        size={size}
+        tintColor={color}
+      />
+      {hasUnread ? <View style={styles.unreadDot} /> : null}
+    </View>
+  );
+}
+
 function SettingsTabIcon({ color, size, focused }: TabIconProps) {
   return (
     <SymbolView
@@ -48,7 +85,45 @@ function SettingsTabIcon({ color, size, focused }: TabIconProps) {
 }
 
 export default function TabsLayout() {
+  const db = useSQLiteContext();
   const { colors } = useTheme();
+  const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadUnreadState() {
+      try {
+        const unreadCount = await getUnreadNotificationCount(db);
+        if (active) {
+          setHasUnreadNotifications(unreadCount > 0);
+        }
+      } catch {
+        if (active) {
+          setHasUnreadNotifications(false);
+        }
+      }
+    }
+
+    void loadUnreadState();
+
+    const unsubscribe = subscribeNotificationHistory(() => {
+      void loadUnreadState();
+    });
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        return;
+      }
+
+      void loadUnreadState();
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+      appStateSubscription.remove();
+    };
+  }, [db]);
 
   return (
     <Tabs
@@ -64,13 +139,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarHideOnKeyboard: true,
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '700',
-        },
-        tabBarIconStyle: {
-          marginBottom: 2,
-        },
+        tabBarShowLabel: false,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
@@ -97,6 +166,22 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="notifications"
+        options={{
+          title: 'Notifications',
+          tabBarLabel: 'Notifications',
+          tabBarIcon: ({ color, size, focused }) => (
+            <NotificationsTabIcon
+              color={color}
+              size={size}
+              focused={focused}
+              hasUnread={hasUnreadNotifications}
+              colors={colors}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
@@ -106,4 +191,24 @@ export default function TabsLayout() {
       />
     </Tabs>
   );
+}
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    iconShell: {
+      minHeight: 24,
+      minWidth: 24,
+    },
+    unreadDot: {
+      backgroundColor: colors.danger,
+      borderColor: colors.surface,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 12,
+      position: 'absolute',
+      right: -2,
+      top: -2,
+      width: 12,
+    },
+  });
 }
