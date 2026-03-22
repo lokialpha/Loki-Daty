@@ -184,7 +184,7 @@ export default function NotificationsScreen() {
 
   if (loading) {
     return (
-      <Page title="Notifications" subtitle="" showHero={false}>
+      <Page title="Notifications" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.accent} />
           <Text style={styles.loadingText}>Loading notification history...</Text>
@@ -194,7 +194,7 @@ export default function NotificationsScreen() {
   }
 
   return (
-    <Page title="Notifications" subtitle="" showHero={false}>
+    <Page title="Notifications" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
       <View style={styles.summaryRow}>
         <View style={[styles.summaryBadge, styles.summaryBadgeUnread]}>
           <Text style={[styles.summaryBadgeText, styles.summaryBadgeTextUnread]}>

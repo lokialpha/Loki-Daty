@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Edge } from 'react-native-safe-area-context';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,14 +11,21 @@ type PageProps = {
   subtitle: string;
   children: ReactNode;
   showHero?: boolean;
+  safeAreaEdges?: Edge[];
 };
 
-export function Page({ title, subtitle, children, showHero = true }: PageProps) {
+export function Page({
+  title,
+  subtitle,
+  children,
+  showHero = true,
+  safeAreaEdges = ['left', 'right', 'bottom'],
+}: PageProps) {
   const { colors } = useTheme();
   const styles = createStyles(colors);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
+    <SafeAreaView style={styles.safeArea} edges={safeAreaEdges}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"

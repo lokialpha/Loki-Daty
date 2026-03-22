@@ -14,6 +14,8 @@ import {
 
 import { Page } from '../../src/components/page';
 import { FormField } from '../../src/features/events/components/form-field';
+import { ReminderDaysPickerField } from '../../src/features/events/components/reminder-days-picker-field';
+import { ReminderTimePickerField } from '../../src/features/events/components/reminder-time-picker-field';
 import {
   getSettingsSnapshot,
   updateReminderDefaults,
@@ -208,28 +210,24 @@ export default function ReminderSettingsScreen() {
                   </View>
                   <View style={styles.editorRow}>
                     <View style={styles.editorField}>
-                      <FormField
-                        hint="0 means same day"
-                        keyboardType="number-pad"
-                        label="Days before"
-                        onChangeText={(value) => {
-                          updateReminderDraft(index, 'daysBefore', value);
-                        }}
-                        value={draft.daysBefore}
-                      />
+                      <FormField label="Days before">
+                        <ReminderDaysPickerField
+                          onChange={(value) => {
+                            updateReminderDraft(index, 'daysBefore', value);
+                          }}
+                          value={draft.daysBefore}
+                        />
+                      </FormField>
                     </View>
                     <View style={styles.editorField}>
-                      <FormField
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        hint="24-hour HH:MM"
-                        keyboardType="numbers-and-punctuation"
-                        label="Time"
-                        onChangeText={(value) => {
-                          updateReminderDraft(index, 'timeLocal', value);
-                        }}
-                        value={draft.timeLocal}
-                      />
+                      <FormField label="Time">
+                        <ReminderTimePickerField
+                          onChange={(value) => {
+                            updateReminderDraft(index, 'timeLocal', value);
+                          }}
+                          value={draft.timeLocal}
+                        />
+                      </FormField>
                     </View>
                   </View>
                 </View>

@@ -97,6 +97,7 @@ export default function HomeScreen() {
     <Page
       title="Loki - Daty"
       subtitle="Offline-first tracker for birthdays, anniversaries, and important dates."
+      safeAreaEdges={['left', 'right']}
       showHero={false}
     >
       <NextEventSpotlightCard

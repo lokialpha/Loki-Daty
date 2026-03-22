@@ -370,7 +370,7 @@ export default function SettingsScreen() {
 
   if (loading || !settings) {
     return (
-      <Page title="Settings" subtitle="" showHero={false}>
+      <Page title="Settings" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.accent} />
           <Text style={styles.loadingText}>Loading settings...</Text>
@@ -396,7 +396,7 @@ export default function SettingsScreen() {
   );
 
   return (
-    <Page title="Settings" subtitle="" showHero={false}>
+    <Page title="Settings" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
       <View style={styles.groupList}>
         <View style={styles.groupSection}>
           <Text style={styles.groupLabel}>Display</Text>

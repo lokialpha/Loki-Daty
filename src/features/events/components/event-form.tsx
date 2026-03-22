@@ -25,6 +25,8 @@ import { validateEventFormValues } from '../forms/schema';
 import { DatePickerField } from './date-picker-field';
 import { EventTypeField } from './event-type-field';
 import { FormField } from './form-field';
+import { ReminderDaysPickerField } from './reminder-days-picker-field';
+import { ReminderTimePickerField } from './reminder-time-picker-field';
 
 type EventFormProps = {
   initialValues: EventFormValues;
@@ -325,16 +327,16 @@ export function EventForm({
                           <Controller
                             control={control}
                             name={`reminderPresets.${index}.daysBefore`}
-                            render={({ field: { value, onChange, onBlur } }) => (
+                            render={({ field: { value, onChange } }) => (
                               <FormField
                                 error={errors.reminderPresets?.[index]?.daysBefore?.message}
-                                hint="0 means same day"
-                                keyboardType="number-pad"
                                 label="Days before"
-                                onBlur={onBlur}
-                                onChangeText={onChange}
-                                value={value}
-                              />
+                              >
+                                <ReminderDaysPickerField
+                                  onChange={onChange}
+                                  value={value}
+                                />
+                              </FormField>
                             )}
                           />
                         </View>
@@ -343,18 +345,16 @@ export function EventForm({
                           <Controller
                             control={control}
                             name={`reminderPresets.${index}.timeLocal`}
-                            render={({ field: { value, onChange, onBlur } }) => (
+                            render={({ field: { value, onChange } }) => (
                               <FormField
-                                autoCapitalize="none"
-                                autoCorrect={false}
                                 error={errors.reminderPresets?.[index]?.timeLocal?.message}
-                                hint="24-hour HH:MM"
-                                keyboardType="numbers-and-punctuation"
                                 label="Time"
-                                onBlur={onBlur}
-                                onChangeText={onChange}
-                                value={value}
-                              />
+                              >
+                                <ReminderTimePickerField
+                                  onChange={onChange}
+                                  value={value}
+                                />
+                              </FormField>
                             )}
                           />
                         </View>

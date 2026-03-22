@@ -165,7 +165,7 @@ export default function EventsListScreen() {
   }
 
   return (
-    <Page title="All Events" subtitle="" showHero={false}>
+    <Page title="All Events" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
       <View style={styles.header}>
         <View style={styles.headerActions}>
           <Pressable
