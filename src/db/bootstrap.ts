@@ -78,27 +78,15 @@ async function ensureEventColumns(db: SQLiteDatabase) {
   }
 }
 
-type CountRow = {
-  count: number;
-};
-
-async function seedSampleEventsIfEmpty(db: SQLiteDatabase) {
-  // Keep demo data opt-in so real users can reach a true empty state.
-  if (!shouldSeedSampleEvents()) {
-    return;
-  }
-
-  const row = await db.getFirstAsync<CountRow>('SELECT COUNT(*) AS count FROM events');
-  if ((row?.count ?? 0) > 0) {
-    return;
-  }
-
+export async function insertSampleSeedData(db: SQLiteDatabase) {
   const seedData = createSampleSeedData();
 
   await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM events WHERE id LIKE 'sample-event-%'");
+
     for (const event of seedData.events) {
       await db.runAsync(
-        `INSERT OR IGNORE INTO events (
+        `INSERT OR REPLACE INTO events (
           id,
           type,
           title,
@@ -129,7 +117,7 @@ async function seedSampleEventsIfEmpty(db: SQLiteDatabase) {
 
     for (const reminder of seedData.reminders) {
       await db.runAsync(
-        `INSERT OR IGNORE INTO reminders (
+        `INSERT INTO reminders (
           id,
           event_id,
           enabled,
@@ -152,6 +140,15 @@ async function seedSampleEventsIfEmpty(db: SQLiteDatabase) {
       );
     }
   });
+}
+
+async function seedSampleEventsIfEnabled(db: SQLiteDatabase) {
+  // Keep demo data opt-in so production users can reach a true empty state.
+  if (!shouldSeedSampleEvents()) {
+    return;
+  }
+
+  await insertSampleSeedData(db);
 }
 
 export async function initializeDatabase(db: SQLiteDatabase) {
@@ -199,5 +196,5 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       DEFAULT_SETTINGS.id,
     ]
   );
-  await seedSampleEventsIfEmpty(db);
+  await seedSampleEventsIfEnabled(db);
 }
