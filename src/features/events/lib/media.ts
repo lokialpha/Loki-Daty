@@ -1,7 +1,16 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 const EVENT_MEDIA_DIRECTORY_NAME = 'event-media';
+
+function isEventMediaStorageAvailable(): boolean {
+  return Platform.OS !== 'web';
+}
+
+function warnEventMediaFailure(operation: string, error: unknown): void {
+  console.warn(`[event-media] ${operation} failed:`, error);
+}
 
 export async function pickAndStoreProfileImageAsync(
   eventId: string
@@ -66,13 +75,21 @@ export function moveStoredProfileImageToEvent(
 }
 
 export function clearAllStoredEventImages(eventId: string) {
-  const eventDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME, eventId);
-
-  if (!eventDirectory.exists) {
+  if (!isEventMediaStorageAvailable()) {
     return;
   }
 
-  eventDirectory.delete();
+  try {
+    const eventDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME, eventId);
+
+    if (!eventDirectory.exists) {
+      return;
+    }
+
+    eventDirectory.delete();
+  } catch (error) {
+    warnEventMediaFailure('clearAllStoredEventImages', error);
+  }
 }
 
 export function resolveExistingEventImageUri(uri: string | null | undefined) {
