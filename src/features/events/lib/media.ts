@@ -1,7 +1,13 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 const EVENT_MEDIA_DIRECTORY_NAME = 'event-media';
+const webEventImageUris = new Map<string, string>();
+
+function isNativeFileStorageAvailable() {
+  return Platform.OS !== 'web';
+}
 
 export async function pickAndStoreProfileImageAsync(
   eventId: string
@@ -17,6 +23,12 @@ export async function pickAndStoreProfileImageAsync(
   }
 
   const asset = result.assets[0];
+
+  if (!isNativeFileStorageAvailable()) {
+    webEventImageUris.set(eventId, asset.uri);
+    return asset.uri;
+  }
+
   const extension = resolveImageExtension(asset.name, asset.mimeType);
   const eventDirectory = ensureEventMediaDirectory(eventId);
 
@@ -30,6 +42,11 @@ export async function pickAndStoreProfileImageAsync(
 }
 
 export function clearStoredProfileImage(eventId: string) {
+  if (!isNativeFileStorageAvailable()) {
+    webEventImageUris.delete(eventId);
+    return;
+  }
+
   const eventDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME, eventId);
 
   if (!eventDirectory.exists) {
@@ -47,6 +64,17 @@ export function moveStoredProfileImageToEvent(
   sourceEventId: string,
   targetEventId: string
 ) {
+  if (!isNativeFileStorageAvailable()) {
+    const profileImageUri = webEventImageUris.get(sourceEventId);
+    if (!profileImageUri) {
+      return null;
+    }
+
+    webEventImageUris.set(targetEventId, profileImageUri);
+    webEventImageUris.delete(sourceEventId);
+    return profileImageUri;
+  }
+
   const profileImage = getStoredProfileImageFile(sourceEventId);
   if (!profileImage) {
     return null;
@@ -66,18 +94,31 @@ export function moveStoredProfileImageToEvent(
 }
 
 export function clearAllStoredEventImages(eventId: string) {
-  const eventDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME, eventId);
-
-  if (!eventDirectory.exists) {
+  if (Platform.OS === 'web') {
+    webEventImageUris.delete(eventId);
     return;
   }
 
-  eventDirectory.delete();
+  try {
+    const eventDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME, eventId);
+
+    if (!eventDirectory.exists) {
+      return;
+    }
+
+    eventDirectory.delete();
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 export function resolveExistingEventImageUri(uri: string | null | undefined) {
   if (!uri) {
     return null;
+  }
+
+  if (!isNativeFileStorageAvailable()) {
+    return uri;
   }
 
   try {

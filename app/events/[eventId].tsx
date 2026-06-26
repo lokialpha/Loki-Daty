@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Page } from '../../src/components/page';
 import { SectionCard } from '../../src/components/section-card';
@@ -82,8 +82,36 @@ export default function EventDetailScreen() {
     setDurationMode(detail.event.recurrence === 'monthly' ? 'monthly' : 'yearly');
   }, [detail]);
 
+  async function performDelete() {
+    if (!resolvedEventId) {
+      return;
+    }
+
+    setProcessingAction('delete');
+    try {
+      await deleteEvent(db, resolvedEventId);
+      router.replace('/events');
+    } catch (error) {
+      console.error(error);
+      Alert.alert('Unable to delete event', 'An unexpected error occurred.');
+    } finally {
+      setProcessingAction(null);
+    }
+  }
+
   async function confirmDelete() {
     if (!resolvedEventId) {
+      return;
+    }
+
+    if (Platform.OS === 'web') {
+      const confirmed = window.confirm('Delete this event and cancel all reminders?');
+
+      if (!confirmed) {
+        return;
+      }
+
+      await performDelete();
       return;
     }
 
@@ -96,15 +124,7 @@ export default function EventDetailScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          void (async () => {
-            setProcessingAction('delete');
-            try {
-              await deleteEvent(db, resolvedEventId);
-              router.replace('/events');
-            } finally {
-              setProcessingAction(null);
-            }
-          })();
+          void performDelete();
         },
       },
     ]);

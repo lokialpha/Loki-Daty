@@ -156,7 +156,13 @@ export default function HomeScreen() {
               >
                 <Text style={styles.bucketCount}>{bucket.count}</Text>
                 <Text style={styles.bucketLabel}>{bucket.label}</Text>
-                <Text style={styles.bucketDescription}>{bucket.description}</Text>
+                <Text
+                  ellipsizeMode="tail"
+                  numberOfLines={3}
+                  style={styles.bucketDescription}
+                >
+                  {bucket.description}
+                </Text>
               </View>
             ))}
           </View>
@@ -332,8 +338,10 @@ function createStyles(colors: ThemeColors) {
     bucketCard: {
       borderRadius: radius.lg,
       flexGrow: 1,
-      minHeight: 130,
+      flexShrink: 1,
+      height: 148,
       minWidth: '47%',
+      overflow: 'hidden',
       padding: spacing.md,
     },
     bucketCount: {
@@ -349,6 +357,7 @@ function createStyles(colors: ThemeColors) {
     },
     bucketDescription: {
       color: colors.textSecondary,
+      flexShrink: 1,
       fontSize: 13,
       lineHeight: 18,
       marginTop: spacing.xs,

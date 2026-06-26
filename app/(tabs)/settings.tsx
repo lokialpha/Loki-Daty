@@ -670,7 +670,7 @@ export default function SettingsScreen() {
 
         <View style={styles.aboutFooter}>
           <Text style={styles.aboutTitle}>About App</Text>
-          <Text style={styles.aboutVersion}>Version 1.0</Text>
+          <Text style={styles.aboutVersion}>Version 0.1.0</Text>
         </View>
       </View>
     </Page>

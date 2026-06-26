@@ -487,7 +487,12 @@ export async function deleteEvent(db: SQLiteDatabase, eventId: string) {
     await repositories.notificationHistory.removeByEventId(eventId);
     await repositories.events.remove(eventId);
   });
-  clearAllStoredEventImages(eventId);
+
+  try {
+    clearAllStoredEventImages(eventId);
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 export async function archiveEvent(db: SQLiteDatabase, eventId: string) {
