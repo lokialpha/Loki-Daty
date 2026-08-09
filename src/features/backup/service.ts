@@ -19,7 +19,12 @@ import {
   refreshNotificationPermissionStatus,
   repairReminderSchedules,
 } from '../events/data/service';
-import { resolveExistingEventImageUri } from '../events/lib/media';
+import {
+  collectStoredEventMediaForBackup,
+  restoreEventMediaFromBackup,
+  resolveImportedEventImageUri,
+} from '../events/lib/media';
+import { buildBackupZip, extractBackupZip } from './zip';
 
 const eventSchema = z.object({
   id: z.string().min(1),
@@ -99,7 +104,11 @@ type PickedBackup = {
 };
 
 function buildBackupFileName(exportedAt: string) {
-  return `loki-daty-backup-${exportedAt.replace(/[:.]/g, '-')}.json`;
+  return `loki-daty-backup-${exportedAt.replace(/[:.]/g, '-')}.zip`;
+}
+
+function isZipBackupFile(fileName: string) {
+  return fileName.trim().toLowerCase().endsWith('.zip');
 }
 
 function groupRemindersByEventId(reminders: ReminderRecord[]) {
@@ -132,19 +141,23 @@ export async function exportBackupAndShareAsync(db: SQLiteDatabase) {
     notificationHistory,
   };
 
+  const backupJson = JSON.stringify(payload, null, 2);
+  const mediaEntries = await collectStoredEventMediaForBackup();
+  const zipBytes = buildBackupZip(backupJson, mediaEntries);
+
   const backupDirectory = new Directory(Paths.cache, 'backups');
   backupDirectory.create({ idempotent: true, intermediates: true });
 
   const fileName = buildBackupFileName(payload.exportedAt);
   const file = new File(backupDirectory, fileName);
   file.create({ intermediates: true, overwrite: true });
-  file.write(JSON.stringify(payload, null, 2));
+  file.write(zipBytes);
 
   const canShare = await Sharing.isAvailableAsync();
   if (canShare) {
     await Sharing.shareAsync(file.uri, {
       dialogTitle: 'Export Loki - Daty backup',
-      mimeType: 'application/json',
+      mimeType: 'application/zip',
     });
   }
 
@@ -159,7 +172,13 @@ export async function exportBackupAndShareAsync(db: SQLiteDatabase) {
 
 export async function pickBackupFileAsync(): Promise<PickedBackup | null> {
   const result = await DocumentPicker.getDocumentAsync({
-    type: ['application/json', 'text/json', 'text/plain'],
+    type: [
+      'application/zip',
+      'application/x-zip-compressed',
+      'application/json',
+      'text/json',
+      'text/plain',
+    ],
     copyToCacheDirectory: true,
     multiple: false,
   });
@@ -170,11 +189,14 @@ export async function pickBackupFileAsync(): Promise<PickedBackup | null> {
 
   const asset = result.assets[0];
   const file = new File(asset.uri);
-  const raw = await file.text();
+  const zipContents = isZipBackupFile(asset.name)
+    ? await readBackupZipContents(file)
+    : null;
+  const rawJson = zipContents?.backupJson ?? (await file.text());
 
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(raw);
+    parsedJson = JSON.parse(rawJson);
   } catch {
     throw new Error('The selected file is not valid JSON.');
   }
@@ -184,10 +206,19 @@ export async function pickBackupFileAsync(): Promise<PickedBackup | null> {
     throw new Error('The selected file is not a valid Loki - Daty backup.');
   }
 
+  if (zipContents) {
+    await restoreEventMediaFromBackup(zipContents.mediaEntries);
+  }
+
   return {
     fileName: asset.name,
     payload: parsedBackup.data,
   };
+}
+
+async function readBackupZipContents(file: File) {
+  const zipBytes = await file.bytes();
+  return extractBackupZip(zipBytes);
 }
 
 export async function importBackupAsync(
@@ -233,7 +264,10 @@ export async function importBackupAsync(
         ...event,
         relation: event.relation ?? null,
         counterStyle: normalizeCounterStyle(event.counterStyle),
-        profileImageUri: resolveExistingEventImageUri(event.profileImageUri),
+        profileImageUri: resolveImportedEventImageUri(
+          event.id,
+          event.profileImageUri
+        ),
       } as EventRecord);
     }
 

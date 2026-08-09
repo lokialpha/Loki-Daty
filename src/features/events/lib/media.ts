@@ -34,7 +34,7 @@ export async function pickAndStoreProfileImageAsync(
 
   clearStoredProfileImage(eventId);
 
-  const destination = new File(eventDirectory, `profile${extension}`);
+  const destination = new File(eventDirectory, `profile-${Date.now()}${extension}`);
   const source = new File(asset.uri);
   source.copy(destination);
 
@@ -54,7 +54,7 @@ export function clearStoredProfileImage(eventId: string) {
   }
 
   for (const entry of eventDirectory.list()) {
-    if (entry instanceof File && entry.name.startsWith('profile.')) {
+    if (entry instanceof File && isStoredProfileImageFile(entry.name)) {
       entry.delete();
     }
   }
@@ -137,12 +137,141 @@ function getStoredProfileImageFile(eventId: string) {
   }
 
   for (const entry of eventDirectory.list()) {
-    if (entry instanceof File && entry.name.startsWith('profile.')) {
+    if (entry instanceof File && isStoredProfileImageFile(entry.name)) {
       return entry;
     }
   }
 
   return null;
+}
+
+function isStoredProfileImageFile(fileName: string) {
+  return fileName.startsWith('profile-') || fileName.startsWith('profile.');
+}
+
+const SUPPORTED_PROFILE_IMAGE_EXTENSIONS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+]);
+
+export function isSupportedProfileImageExtension(fileName: string) {
+  const normalizedFileName = fileName.trim().toLowerCase();
+  const extensionIndex = normalizedFileName.lastIndexOf('.');
+
+  if (extensionIndex < 0) {
+    return false;
+  }
+
+  return SUPPORTED_PROFILE_IMAGE_EXTENSIONS.has(
+    normalizedFileName.slice(extensionIndex)
+  );
+}
+
+export function isRestorableEventMediaZipPath(zipPath: string) {
+  const match = zipPath.match(/^event-media\/([^/]+)\/([^/]+)$/);
+  if (!match) {
+    return false;
+  }
+
+  const fileName = match[2];
+  return (
+    isStoredProfileImageFile(fileName) &&
+    isSupportedProfileImageExtension(fileName)
+  );
+}
+
+export async function collectStoredEventMediaForBackup() {
+  const entries: Record<string, Uint8Array> = {};
+
+  if (!isNativeFileStorageAvailable()) {
+    return entries;
+  }
+
+  const rootDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME);
+  if (!rootDirectory.exists) {
+    return entries;
+  }
+
+  for (const eventEntry of rootDirectory.list()) {
+    if (!(eventEntry instanceof Directory)) {
+      continue;
+    }
+
+    const eventId = eventEntry.name;
+    for (const fileEntry of eventEntry.list()) {
+      if (!(fileEntry instanceof File)) {
+        continue;
+      }
+
+      if (
+        !isStoredProfileImageFile(fileEntry.name) ||
+        !isSupportedProfileImageExtension(fileEntry.name)
+      ) {
+        continue;
+      }
+
+      const zipPath = `${EVENT_MEDIA_DIRECTORY_NAME}/${eventId}/${fileEntry.name}`;
+      entries[zipPath] = await fileEntry.bytes();
+    }
+  }
+
+  return entries;
+}
+
+export async function restoreEventMediaFromBackup(
+  mediaEntries: Record<string, Uint8Array>
+) {
+  if (!isNativeFileStorageAvailable()) {
+    return;
+  }
+
+  clearEventMediaRoot();
+
+  for (const [zipPath, bytes] of Object.entries(mediaEntries)) {
+    if (!isRestorableEventMediaZipPath(zipPath)) {
+      continue;
+    }
+
+    const match = zipPath.match(/^event-media\/([^/]+)\/([^/]+)$/);
+    if (!match) {
+      continue;
+    }
+
+    const eventId = match[1];
+    const fileName = match[2];
+    const eventDirectory = ensureEventMediaDirectory(eventId);
+    const destination = new File(eventDirectory, fileName);
+    destination.create({ intermediates: true, overwrite: true });
+    destination.write(bytes);
+  }
+}
+
+export function resolveImportedEventImageUri(
+  eventId: string,
+  profileImageUri: string | null | undefined
+) {
+  const existingUri = resolveExistingEventImageUri(profileImageUri);
+  if (existingUri) {
+    return existingUri;
+  }
+
+  if (!isNativeFileStorageAvailable()) {
+    return profileImageUri ?? null;
+  }
+
+  return getStoredProfileImageFile(eventId)?.uri ?? null;
+}
+
+function clearEventMediaRoot() {
+  const rootDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME);
+
+  if (!rootDirectory.exists) {
+    return;
+  }
+
+  rootDirectory.delete();
 }
 
 function ensureEventMediaDirectory(eventId: string) {
