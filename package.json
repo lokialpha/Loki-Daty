@@ -9,7 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/dates/event-metrics.test.ts src/features/events/components/event-counter-block.test.ts src/features/events/forms/schema.test.ts"
+    "test": "tsx --test src/lib/dates/event-metrics.test.ts src/features/events/components/event-counter-block.test.ts src/features/events/forms/schema.test.ts src/features/events/lib/media-uri.test.ts src/features/events/lib/media-resolver.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

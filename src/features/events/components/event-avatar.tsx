@@ -2,6 +2,7 @@ import { Image, StyleSheet } from 'react-native';
 
 import { useTheme } from '../../../theme/provider';
 import { type ThemeColors } from '../../../theme/tokens';
+import { useProfileImageDisplayUri } from '../lib/use-profile-image-display-uri';
 
 type EventAvatarProps = {
   label: string;
@@ -12,10 +13,11 @@ type EventAvatarProps = {
 export function EventAvatar({ imageUri, size = 44 }: EventAvatarProps) {
   const { colors } = useTheme();
   const styles = createStyles(colors, size);
+  const displayUri = useProfileImageDisplayUri(imageUri);
 
   return (
     <Image
-      source={imageUri ? { uri: imageUri } : require('../../../../assets/icon.png')}
+      source={displayUri ? { uri: displayUri } : require('../../../../assets/icon.png')}
       style={styles.image}
     />
   );

@@ -118,7 +118,7 @@ export default function EditEventScreen() {
 
     setMediaAction('profile_remove');
     try {
-      clearStoredProfileImage(resolvedEventId);
+      await clearStoredProfileImage(resolvedEventId);
 
       const nextDetail = await updateEventProfileImage(db, resolvedEventId, null);
 

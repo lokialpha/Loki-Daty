@@ -23,6 +23,7 @@ import {
   collectStoredEventMediaForBackup,
   restoreEventMediaFromBackup,
   resolveImportedEventImageUri,
+  sanitizeEventProfileImageUriForExport,
 } from '../events/lib/media';
 import { buildBackupZip, extractBackupZip } from './zip';
 
@@ -136,7 +137,10 @@ export async function exportBackupAndShareAsync(db: SQLiteDatabase) {
     exportedAt: new Date().toISOString(),
     app: 'loki-daty',
     settings: settings ?? DEFAULT_SETTINGS,
-    events,
+    events: events.map((event) => ({
+      ...event,
+      profileImageUri: sanitizeEventProfileImageUriForExport(event.profileImageUri),
+    })),
     reminders,
     notificationHistory,
   };

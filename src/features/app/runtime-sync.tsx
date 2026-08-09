@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffectEvent } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import {
   addNotificationReceivedListener,
   addNotificationResponseReceivedListener,
@@ -18,6 +18,7 @@ import type {
 import { isReleasedSQLiteHandleError } from '../../db/errors';
 import {
   repairReminderSchedules,
+  repairStaleProfileImageUris,
   refreshNotificationPermissionStatus,
 } from '../events/data/service';
 import {
@@ -36,6 +37,9 @@ function runRuntimeSync(db: ReturnType<typeof useSQLiteContext>) {
     runtimeSyncPromise = (async () => {
       await prepareNotificationRuntimeAsync();
       await refreshNotificationPermissionStatus(db);
+      if (Platform.OS === 'web') {
+        await repairStaleProfileImageUris(db);
+      }
       await repairReminderSchedules(db);
     })().finally(() => {
       runtimeSyncPromise = null;

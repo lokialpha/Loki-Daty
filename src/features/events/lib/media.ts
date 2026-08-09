@@ -2,11 +2,51 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
+import {
+  getMediaPlatform,
+  resolveExistingEventImageReference,
+  resolveImportedEventImageReference,
+  sanitizeEventProfileImageUriForExport,
+} from './media-resolver';
+import { buildWebEventMediaUri, parseWebEventMediaUri } from './media-uri';
+import { revokeWebProfileImageDisplayUri } from './media-display';
+import {
+  deleteWebProfileImage,
+  getWebProfileImage,
+  moveWebProfileImage,
+  readFileLikeBytes,
+  storeWebProfileImage,
+} from './media-web-storage';
+
 const EVENT_MEDIA_DIRECTORY_NAME = 'event-media';
-const webEventImageUris = new Map<string, string>();
 
 function isNativeFileStorageAvailable() {
   return Platform.OS !== 'web';
+}
+
+function revokeTemporaryPickerUri(uri: string) {
+  if (
+    Platform.OS === 'web' &&
+    uri.startsWith('blob:') &&
+    typeof URL !== 'undefined' &&
+    typeof URL.revokeObjectURL === 'function'
+  ) {
+    URL.revokeObjectURL(uri);
+  }
+}
+
+async function readDocumentPickerAssetBytes(asset: DocumentPicker.DocumentPickerAsset) {
+  if ('file' in asset && asset.file instanceof Blob) {
+    return readFileLikeBytes(asset.file, asset.mimeType ?? undefined, asset.name ?? undefined);
+  }
+
+  const response = await fetch(asset.uri);
+  if (!response.ok) {
+    throw new Error('Unable to read the selected profile image.');
+  }
+
+  const blob = await response.blob();
+  return readFileLikeBytes(blob, asset.mimeType ?? blob.type, asset.name ?? undefined);
 }
 
 export async function pickAndStoreProfileImageAsync(
@@ -25,14 +65,20 @@ export async function pickAndStoreProfileImageAsync(
   const asset = result.assets[0];
 
   if (!isNativeFileStorageAvailable()) {
-    webEventImageUris.set(eventId, asset.uri);
-    return asset.uri;
+    const { bytes, mimeType, fileName } = await readDocumentPickerAssetBytes(asset);
+    revokeTemporaryPickerUri(asset.uri);
+
+    await clearStoredProfileImage(eventId);
+    await storeWebProfileImage(eventId, bytes, mimeType, fileName);
+
+    const persistedUri = buildWebEventMediaUri(eventId);
+    return persistedUri;
   }
 
   const extension = resolveImageExtension(asset.name, asset.mimeType);
   const eventDirectory = ensureEventMediaDirectory(eventId);
 
-  clearStoredProfileImage(eventId);
+  await clearStoredProfileImage(eventId);
 
   const destination = new File(eventDirectory, `profile-${Date.now()}${extension}`);
   const source = new File(asset.uri);
@@ -41,9 +87,11 @@ export async function pickAndStoreProfileImageAsync(
   return destination.uri;
 }
 
-export function clearStoredProfileImage(eventId: string) {
+export async function clearStoredProfileImage(eventId: string) {
   if (!isNativeFileStorageAvailable()) {
-    webEventImageUris.delete(eventId);
+    const persistedUri = buildWebEventMediaUri(eventId);
+    revokeWebProfileImageDisplayUri(persistedUri);
+    await deleteWebProfileImage(eventId);
     return;
   }
 
@@ -60,19 +108,21 @@ export function clearStoredProfileImage(eventId: string) {
   }
 }
 
-export function moveStoredProfileImageToEvent(
+export async function moveStoredProfileImageToEvent(
   sourceEventId: string,
   targetEventId: string
 ) {
   if (!isNativeFileStorageAvailable()) {
-    const profileImageUri = webEventImageUris.get(sourceEventId);
-    if (!profileImageUri) {
+    const moved = await moveWebProfileImage(sourceEventId, targetEventId);
+    if (!moved) {
       return null;
     }
 
-    webEventImageUris.set(targetEventId, profileImageUri);
-    webEventImageUris.delete(sourceEventId);
-    return profileImageUri;
+    if (sourceEventId !== targetEventId) {
+      revokeWebProfileImageDisplayUri(buildWebEventMediaUri(sourceEventId));
+    }
+
+    return buildWebEventMediaUri(targetEventId);
   }
 
   const profileImage = getStoredProfileImageFile(sourceEventId);
@@ -83,19 +133,19 @@ export function moveStoredProfileImageToEvent(
   const targetDirectory = ensureEventMediaDirectory(targetEventId);
   const extension = resolveImageExtension(profileImage.name);
 
-  clearStoredProfileImage(targetEventId);
+  await clearStoredProfileImage(targetEventId);
 
   const destination = new File(targetDirectory, `profile${extension}`);
   const source = new File(profileImage.uri);
   source.copy(destination);
-  clearAllStoredEventImages(sourceEventId);
+  await clearAllStoredEventImages(sourceEventId);
 
   return destination.uri;
 }
 
-export function clearAllStoredEventImages(eventId: string) {
+export async function clearAllStoredEventImages(eventId: string) {
   if (Platform.OS === 'web') {
-    webEventImageUris.delete(eventId);
+    await clearStoredProfileImage(eventId);
     return;
   }
 
@@ -113,20 +163,28 @@ export function clearAllStoredEventImages(eventId: string) {
 }
 
 export function resolveExistingEventImageUri(uri: string | null | undefined) {
-  if (!uri) {
-    return null;
+  return resolveExistingEventImageReference(uri, getMediaPlatform(Platform.OS), (fileUri) => {
+    try {
+      const file = new File(fileUri);
+      return file.exists;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export async function resolveExistingEventImageUriAsync(uri: string | null | undefined) {
+  const existingUri = resolveExistingEventImageUri(uri);
+  if (!existingUri || isNativeFileStorageAvailable()) {
+    return existingUri;
   }
 
-  if (!isNativeFileStorageAvailable()) {
-    return uri;
+  const eventId = parseWebEventMediaUri(existingUri);
+  if (!eventId) {
+    return existingUri;
   }
 
-  try {
-    const file = new File(uri);
-    return file.exists ? file.uri : null;
-  } catch {
-    return null;
-  }
+  return (await getWebProfileImage(eventId)) ? existingUri : null;
 }
 
 function getStoredProfileImageFile(eventId: string) {
@@ -252,17 +310,23 @@ export function resolveImportedEventImageUri(
   eventId: string,
   profileImageUri: string | null | undefined
 ) {
-  const existingUri = resolveExistingEventImageUri(profileImageUri);
-  if (existingUri) {
-    return existingUri;
-  }
-
-  if (!isNativeFileStorageAvailable()) {
-    return profileImageUri ?? null;
-  }
-
-  return getStoredProfileImageFile(eventId)?.uri ?? null;
+  return resolveImportedEventImageReference(
+    eventId,
+    profileImageUri,
+    getMediaPlatform(Platform.OS),
+    (fileUri) => {
+      try {
+        const file = new File(fileUri);
+        return file.exists;
+      } catch {
+        return false;
+      }
+    },
+    (storedEventId) => getStoredProfileImageFile(storedEventId)?.uri ?? null
+  );
 }
+
+export { sanitizeEventProfileImageUriForExport };
 
 function clearEventMediaRoot() {
   const rootDirectory = new Directory(Paths.document, EVENT_MEDIA_DIRECTORY_NAME);

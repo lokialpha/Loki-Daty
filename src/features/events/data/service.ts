@@ -19,7 +19,8 @@ import {
   normalizeReminderPresets,
 } from '../../../lib/notifications/presets';
 import type { NotificationHistoryRecord } from '../../notifications/domain/types';
-import { clearAllStoredEventImages } from '../lib/media';
+import { clearAllStoredEventImages, sanitizeEventProfileImageUriForExport } from '../lib/media';
+import { isLegacyBlobProfileImageUri } from '../lib/media-uri';
 import type {
   AppearancePreference,
   EventDetailRecord,
@@ -410,12 +411,33 @@ export async function updateEventProfileImage(
 
   const nextEvent: EventRecord = {
     ...existing,
-    profileImageUri,
+    profileImageUri: sanitizeEventProfileImageUriForExport(profileImageUri),
     updatedAt: nowIso(),
   };
 
   await repositories.events.update(nextEvent);
   return getEventDetail(db, eventId);
+}
+
+export async function repairStaleProfileImageUris(db: SQLiteDatabase) {
+  const repositories = createSQLiteRepositories(db);
+  const events = await repositories.events.listAll();
+  let repairedCount = 0;
+
+  for (const event of events) {
+    if (!event.profileImageUri || !isLegacyBlobProfileImageUri(event.profileImageUri)) {
+      continue;
+    }
+
+    await repositories.events.update({
+      ...event,
+      profileImageUri: null,
+      updatedAt: nowIso(),
+    });
+    repairedCount += 1;
+  }
+
+  return repairedCount;
 }
 
 export async function updateEventFromForm(
@@ -495,7 +517,7 @@ export async function deleteEvent(db: SQLiteDatabase, eventId: string) {
   });
 
   try {
-    clearAllStoredEventImages(eventId);
+    await clearAllStoredEventImages(eventId);
   } catch (error) {
     console.error(error);
   }

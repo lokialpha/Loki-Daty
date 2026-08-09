@@ -42,7 +42,7 @@ export default function NewEventScreen() {
 
   useEffect(() => {
     return () => {
-      clearAllStoredEventImages(draftMediaId);
+      void clearAllStoredEventImages(draftMediaId);
     };
   }, [draftMediaId]);
 
@@ -97,7 +97,7 @@ export default function NewEventScreen() {
   async function handleRemoveProfileImage() {
     setMediaAction('profile_remove');
     try {
-      clearStoredProfileImage(draftMediaId);
+      await clearStoredProfileImage(draftMediaId);
       setProfileImageUri(null);
     } catch (error) {
       console.error(error);
@@ -115,7 +115,7 @@ export default function NewEventScreen() {
 
       if (profileImageUri) {
         try {
-          const nextImageUri = moveStoredProfileImageToEvent(draftMediaId, result.eventId);
+          const nextImageUri = await moveStoredProfileImageToEvent(draftMediaId, result.eventId);
           if (nextImageUri) {
             await updateEventProfileImage(db, result.eventId, nextImageUri);
           } else {
@@ -127,7 +127,7 @@ export default function NewEventScreen() {
           photoNotice =
             'The event was saved, but the selected profile photo could not be attached. You can upload it later from Edit Event.';
         } finally {
-          clearAllStoredEventImages(draftMediaId);
+          await clearAllStoredEventImages(draftMediaId);
         }
       }
 
