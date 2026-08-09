@@ -11,6 +11,7 @@ import {
   getScheduledNotificationIdsAsync,
   scheduleReminderNotificationsAsync,
 } from '../../../lib/notifications/service';
+import { DEFAULT_COUNTER_STYLE } from '../../../lib/dates/constants';
 import { getEventComputedValues } from '../../../lib/dates/event-metrics';
 import { todayDateOnly } from '../../../lib/dates/date-only';
 import {
@@ -109,6 +110,7 @@ function buildEventListItem(event: EventRecord, reminders: ReminderRecord[], lea
     type: event.type,
     anchorDate: event.anchorDate,
     recurrence: event.recurrence,
+    counterStyle: event.counterStyle,
     notes: event.notes,
     isArchived: event.isArchived,
     remindersEnabled: reminders.length > 0,
@@ -330,6 +332,7 @@ export async function getEventFormValues(db: SQLiteDatabase, eventId: string): P
     anchorDate: detail.event.anchorDate,
     notes: detail.event.notes ?? '',
     repeatMonthly: detail.event.recurrence === 'monthly',
+    counterStyle: detail.event.counterStyle,
     remindersEnabled: detail.remindersEnabled,
     reminderPresets: createReminderPresetDrafts(reminderPresets),
   };
@@ -345,6 +348,7 @@ export function getDefaultEventFormValues(
     anchorDate: '',
     notes: '',
     repeatMonthly: false,
+    counterStyle: DEFAULT_COUNTER_STYLE,
     remindersEnabled: settings.defaultRemindersEnabled,
     reminderPresets: createReminderPresetDrafts(settings.defaultReminderPresets),
   };
@@ -367,6 +371,7 @@ export async function createEventFromForm(
     type: values.type,
     anchorDate: values.anchorDate,
     recurrence: values.type !== 'birthday' && values.repeatMonthly ? 'monthly' : 'yearly',
+    counterStyle: values.counterStyle,
     notes: values.notes.trim() || null,
     isArchived: false,
     createdAt: timestamp,
@@ -433,6 +438,7 @@ export async function updateEventFromForm(
     type: values.type,
     anchorDate: values.anchorDate,
     recurrence: values.type !== 'birthday' && values.repeatMonthly ? 'monthly' : 'yearly',
+    counterStyle: values.counterStyle,
     notes: values.notes.trim() || null,
     updatedAt: nowIso(),
   };

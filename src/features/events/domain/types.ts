@@ -1,5 +1,12 @@
 export type EventType = 'birthday' | 'anniversary' | 'custom';
 export type Recurrence = 'yearly' | 'monthly';
+export type CounterStyle =
+  | 'auto'
+  | 'ymd_hms'
+  | 'ymd'
+  | 'dhms'
+  | 'total_days'
+  | 'hidden';
 export type HomeBucket = 'today' | 'this_week' | 'this_month' | 'upcoming';
 export type LeapDayPolicy = 'march_1' | 'feb_28';
 export type PermissionStatus = 'undetermined' | 'granted' | 'denied';
@@ -24,6 +31,7 @@ export type EventRecord = {
   profileImageUri: string | null;
   anchorDate: string;
   recurrence: Recurrence;
+  counterStyle: CounterStyle;
   notes: string | null;
   isArchived: boolean;
   createdAt: string;
@@ -71,6 +79,7 @@ export type EventFormValues = {
   repeatMonthly: boolean;
   remindersEnabled: boolean;
   reminderPresets: ReminderPresetDraft[];
+  counterStyle: CounterStyle;
 };
 
 export type EventFormData = Omit<EventFormValues, 'reminderPresets'> & {
@@ -85,6 +94,7 @@ export type EventListItem = {
   type: EventType;
   anchorDate: string;
   recurrence: Recurrence;
+  counterStyle: CounterStyle;
   notes: string | null;
   isArchived: boolean;
   remindersEnabled: boolean;

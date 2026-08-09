@@ -76,6 +76,12 @@ async function ensureEventColumns(db: SQLiteDatabase) {
   if (!columnNames.has('profile_image_uri')) {
     await db.execAsync('ALTER TABLE events ADD COLUMN profile_image_uri TEXT;');
   }
+
+  if (!columnNames.has('counter_style')) {
+    await db.execAsync(
+      "ALTER TABLE events ADD COLUMN counter_style TEXT NOT NULL DEFAULT 'auto';"
+    );
+  }
 }
 
 type CountRow = {
@@ -106,11 +112,12 @@ async function seedSampleEventsIfEmpty(db: SQLiteDatabase) {
           profile_image_uri,
           anchor_date,
           recurrence,
+          counter_style,
           notes,
           is_archived,
           created_at,
           updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           event.id,
           event.type,
@@ -119,6 +126,7 @@ async function seedSampleEventsIfEmpty(db: SQLiteDatabase) {
           event.profileImageUri,
           event.anchorDate,
           event.recurrence,
+          event.counterStyle,
           event.notes,
           Number(event.isArchived),
           event.createdAt,

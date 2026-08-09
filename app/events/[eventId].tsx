@@ -16,13 +16,10 @@ import {
   restoreEvent,
 } from '../../src/features/events/data/service';
 import type { EventDetailRecord } from '../../src/features/events/domain/types';
+import { EventCounterBlock } from '../../src/features/events/components/event-counter-block';
 import { createOfflineGreetingDraft } from '../../src/features/events/lib/greetings';
 import { formatDisplayDate } from '../../src/lib/dates/date-only';
-import {
-  type DurationCountMode,
-  formatDurationBreakdownByMode,
-  getDurationBreakdownFromAnchor,
-} from '../../src/lib/dates/event-metrics';
+import { getCounterPresentation } from '../../src/lib/dates/event-metrics';
 import { useTheme } from '../../src/theme/provider';
 import { spacing, type ThemeColors } from '../../src/theme/tokens';
 
@@ -33,7 +30,6 @@ export default function EventDetailScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string | string[] }>();
   const resolvedEventId = Array.isArray(eventId) ? eventId[0] : eventId;
   const [detail, setDetail] = useState<EventDetailRecord | null>(null);
-  const [durationMode, setDurationMode] = useState<DurationCountMode>('yearly');
   const [loading, setLoading] = useState(true);
   const [processingAction, setProcessingAction] = useState<null | 'archive' | 'restore' | 'delete'>(null);
 
@@ -73,14 +69,6 @@ export default function EventDetailScreen() {
       };
     }, [db, resolvedEventId])
   );
-
-  useEffect(() => {
-    if (!detail) {
-      return;
-    }
-
-    setDurationMode(detail.event.recurrence === 'monthly' ? 'monthly' : 'yearly');
-  }, [detail]);
 
   async function performDelete() {
     if (!resolvedEventId) {
@@ -235,11 +223,6 @@ export default function EventDetailScreen() {
     );
   }
 
-  const anchorDuration = getDurationBreakdownFromAnchor(detail.event.anchorDate);
-  const anchorDurationLabel = formatDurationBreakdownByMode(
-    detail.event.anchorDate,
-    durationMode
-  );
   const actionBusy = processingAction !== null;
   const nextOccurrenceLabel = formatDisplayDate(detail.computed.nextOccurrenceDate);
   const countdownLabel = getCountdownLabel(detail.computed.daysUntil);
@@ -248,15 +231,16 @@ export default function EventDetailScreen() {
   const heroMetaLabel = detail.event.relation
     ? `${detail.event.relation} • ${recurrenceLabel}`
     : recurrenceLabel;
-  const heroSummary = buildHeroSummary(detail, nextOccurrenceLabel);
+  const counterEvent = {
+    type: detail.event.type,
+    anchorDate: detail.event.anchorDate,
+    counterStyle: detail.event.counterStyle,
+  };
+  const counterOrigin = getCounterPresentation(counterEvent, new Date()).originLabel;
   const overviewRows = [
     {
       label: 'Next milestone',
       value: buildMilestoneLabel(detail),
-    },
-    {
-      label: 'From anchor',
-      value: `${anchorDuration.isFuture ? 'Starts in' : 'Elapsed'} ${anchorDurationLabel}`,
     },
     {
       label: 'Last occurrence',
@@ -328,18 +312,22 @@ export default function EventDetailScreen() {
             <View style={styles.heroCopy}>
               <Text style={styles.heroTitle}>{detail.event.title}</Text>
               <Text style={styles.heroSubtitle}>{heroMetaLabel}</Text>
-              <Text style={styles.heroSummary}>{heroSummary}</Text>
             </View>
           </View>
 
-          <View style={styles.heroStatRow}>
-            <View style={styles.heroStatCard}>
-              <Text style={styles.heroStatLabel}>Next</Text>
-              <Text style={styles.heroStatValue}>{nextOccurrenceLabel}</Text>
+          <View style={styles.heroBody}>
+            <View style={styles.heroOriginBlock}>
+              <Text style={styles.heroOriginLabel}>{counterOrigin}</Text>
+              <Text style={styles.heroOriginDate}>
+                {formatDisplayDate(detail.event.anchorDate)}
+              </Text>
             </View>
-            <View style={[styles.heroStatCard, styles.heroStatCardHighlight]}>
-              <Text style={styles.heroStatLabel}>Countdown</Text>
-              <Text style={styles.heroStatValue}>{countdownLabel}</Text>
+            <EventCounterBlock event={counterEvent} />
+            <View style={styles.heroNextRow}>
+              <Text style={styles.heroNextLabel}>Next</Text>
+              <Text style={styles.heroNextValue}>
+                {nextOccurrenceLabel} · {countdownLabel}
+              </Text>
             </View>
           </View>
         </View>
@@ -368,44 +356,6 @@ export default function EventDetailScreen() {
             </View>
           ))}
         </View>
-      </View>
-
-      <View style={styles.panel}>
-        <Text style={styles.panelEyebrow}>Timeline</Text>
-        <Text style={styles.panelTitle}>Count from anchor date</Text>
-        <Text style={styles.panelDescription}>
-          {`${anchorDuration.isFuture ? 'Starts in' : 'Elapsed'} ${anchorDurationLabel}.`}
-        </Text>
-        <View style={styles.modeRow}>
-          {COUNT_MODE_OPTIONS.map((option) => (
-            <Pressable
-              key={option.key}
-              onPress={() => {
-                setDurationMode(option.key);
-              }}
-              style={[
-                styles.modeButton,
-                durationMode === option.key ? styles.modeButtonActive : styles.modeButtonIdle,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.modeButtonText,
-                  durationMode === option.key
-                    ? styles.modeButtonTextActive
-                    : styles.modeButtonTextIdle,
-                ]}
-              >
-                {option.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <Text style={styles.supportingText}>
-          {detail.computed.previousOccurrenceDate
-            ? `Most recent occurrence: ${detail.computed.daysSinceLastOccurrence} day${detail.computed.daysSinceLastOccurrence === 1 ? '' : 's'} since ${formatDisplayDate(detail.computed.previousOccurrenceDate)}.`
-            : 'This event has not happened yet.'}
-        </Text>
       </View>
 
       <View style={styles.panel}>
@@ -509,12 +459,6 @@ export default function EventDetailScreen() {
   );
 }
 
-const COUNT_MODE_OPTIONS: Array<{ key: DurationCountMode; label: string }> = [
-  { key: 'yearly', label: 'Yearly' },
-  { key: 'monthly', label: 'Monthly' },
-  { key: 'daily', label: 'Daily' },
-];
-
 function formatEventTypeLabel(type: EventDetailRecord['event']['type']) {
   if (type === 'birthday') {
     return 'Birthday';
@@ -555,24 +499,6 @@ function buildReminderStatusLabel(detail: EventDetailRecord) {
   }
 
   return `${detail.reminders.length} preset${detail.reminders.length === 1 ? '' : 's'} saved`;
-}
-
-function buildHeroSummary(detail: EventDetailRecord, nextOccurrenceLabel: string) {
-  if (detail.event.type === 'birthday' && detail.computed.turningAge !== null) {
-    return `${detail.event.title} turns ${detail.computed.turningAge} on ${nextOccurrenceLabel}.`;
-  }
-
-  if (detail.event.type === 'anniversary') {
-    if (detail.event.recurrence === 'monthly' && detail.computed.anniversaryMonthCount !== null) {
-      return `${detail.event.title} reaches ${detail.computed.anniversaryMonthCount} month${detail.computed.anniversaryMonthCount === 1 ? '' : 's'} on ${nextOccurrenceLabel}.`;
-    }
-
-    if (detail.computed.anniversaryYearCount !== null) {
-      return `${detail.event.title} reaches ${detail.computed.anniversaryYearCount} year${detail.computed.anniversaryYearCount === 1 ? '' : 's'} on ${nextOccurrenceLabel}.`;
-    }
-  }
-
-  return `Next saved milestone lands on ${nextOccurrenceLabel}.`;
 }
 
 function createStyles(colors: ThemeColors) {
@@ -659,41 +585,44 @@ function createStyles(colors: ThemeColors) {
       fontSize: 15,
       lineHeight: 22,
     },
-    heroSummary: {
-      color: colors.textPrimary,
-      fontSize: 15,
-      fontWeight: '600',
-      lineHeight: 22,
-    },
-    heroStatRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
+    heroBody: {
+      gap: spacing.md,
       marginTop: spacing.lg,
     },
-    heroStatCard: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: 18,
-      borderWidth: 1,
-      flex: 1,
-      gap: 4,
-      padding: spacing.md,
+    heroOriginBlock: {
+      gap: spacing.xs,
     },
-    heroStatCardHighlight: {
-      backgroundColor: colors.countdownSoft,
-      borderColor: colors.countdownSoft,
-    },
-    heroStatLabel: {
+    heroOriginLabel: {
       color: colors.textMuted,
       fontSize: 12,
       fontWeight: '700',
       letterSpacing: 0.6,
       textTransform: 'uppercase',
     },
-    heroStatValue: {
+    heroOriginDate: {
       color: colors.textPrimary,
-      fontSize: 16,
+      fontSize: 20,
       fontWeight: '700',
+      lineHeight: 26,
+    },
+    heroNextRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      rowGap: spacing.xs,
+    },
+    heroNextLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+    },
+    heroNextValue: {
+      color: colors.textSecondary,
+      fontSize: 15,
+      fontWeight: '600',
       lineHeight: 22,
     },
     noticeCard: {
@@ -828,43 +757,6 @@ function createStyles(colors: ThemeColors) {
     },
     actionStack: {
       gap: spacing.md,
-    },
-    modeRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    modeButton: {
-      alignItems: 'center',
-      borderRadius: 999,
-      flex: 1,
-      justifyContent: 'center',
-      minHeight: 42,
-      paddingHorizontal: spacing.sm,
-    },
-    modeButtonActive: {
-      backgroundColor: colors.accent,
-    },
-    modeButtonIdle: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.border,
-      borderWidth: 1,
-    },
-    modeButtonText: {
-      fontSize: 14,
-      fontWeight: '700',
-    },
-    modeButtonTextActive: {
-      color: colors.accentText,
-    },
-    modeButtonTextIdle: {
-      color: colors.textPrimary,
-    },
-    supportingText: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-      marginTop: spacing.sm,
     },
     primaryAction: {
       alignItems: 'center',

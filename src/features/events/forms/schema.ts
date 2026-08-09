@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { EventFormValues } from '../domain/types';
+import type { CounterStyle, EventFormValues } from '../domain/types';
 import { isValidDateOnly } from '../../../lib/dates/date-only';
 
 export const eventFormSchema = z.object({
@@ -10,6 +10,7 @@ export const eventFormSchema = z.object({
   anchorDate: z.string().refine(isValidDateOnly, 'Use YYYY-MM-DD'),
   notes: z.string().max(500, 'Keep notes under 500 characters'),
   repeatMonthly: z.boolean(),
+  counterStyle: z.enum(['auto', 'ymd_hms', 'ymd', 'dhms', 'total_days', 'hidden']),
   remindersEnabled: z.boolean(),
   reminderPresets: z.array(
     z.object({

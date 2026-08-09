@@ -6,6 +6,8 @@ import { z } from 'zod';
 
 import { DEFAULT_SETTINGS, SETTINGS_ROW_ID } from '../../db/bootstrap';
 import { createSQLiteRepositories } from '../../db/repositories/sqlite';
+import { DEFAULT_COUNTER_STYLE } from '../../lib/dates/constants';
+import { normalizeCounterStyle } from '../../lib/dates/event-metrics';
 import type {
   EventRecord,
   ReminderRecord,
@@ -27,6 +29,10 @@ const eventSchema = z.object({
   profileImageUri: z.string().nullable().optional(),
   anchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   recurrence: z.enum(['yearly', 'monthly']),
+  counterStyle: z
+    .enum(['auto', 'ymd_hms', 'ymd', 'dhms', 'total_days', 'hidden'])
+    .optional()
+    .default(DEFAULT_COUNTER_STYLE),
   notes: z.string().nullable(),
   isArchived: z.boolean(),
   createdAt: z.string().min(1),
@@ -226,6 +232,7 @@ export async function importBackupAsync(
       await repositories.events.create({
         ...event,
         relation: event.relation ?? null,
+        counterStyle: normalizeCounterStyle(event.counterStyle),
         profileImageUri: resolveExistingEventImageUri(event.profileImageUri),
       } as EventRecord);
     }

@@ -8,7 +8,8 @@
     "android:check": "node ./scripts/run-expo-android.mjs --check",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/lib/dates/event-metrics.test.ts src/features/events/components/event-counter-block.test.ts src/features/events/forms/schema.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "tsx": "^4.23.11",
     "typescript": "~5.9.2"
   },
   "private": true

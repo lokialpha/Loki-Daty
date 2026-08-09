@@ -1,9 +1,11 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatDisplayDate } from '../../../lib/dates/date-only';
+import { getCounterPresentation } from '../../../lib/dates/event-metrics';
 import { useTheme } from '../../../theme/provider';
 import { radius, spacing, type ThemeColors } from '../../../theme/tokens';
-import type { EventListItem, EventType } from '../domain/types';
+import type { EventListItem, EventType, Recurrence } from '../domain/types';
+import { EventCounterBlock } from './event-counter-block';
 
 export type SpotlightStat = {
   label: string;
@@ -32,6 +34,7 @@ export function NextEventSpotlightCard({
 
   const primaryActionLabel = item ? 'View Details' : 'Add Event';
   const primaryAction = item ? onViewDetails : onAddEvent;
+  const originLabel = item ? getCounterPresentation(item, new Date()).originLabel : 'Starts';
 
   return (
     <View style={styles.card}>
@@ -54,7 +57,6 @@ export function NextEventSpotlightCard({
             <Text numberOfLines={2} style={styles.title}>
               {item.title}
             </Text>
-            <Text style={styles.countdown}>{formatSpotlightCountdown(item.computed.daysUntil)}</Text>
           </View>
 
           <View style={styles.metaRow}>
@@ -66,8 +68,27 @@ export function NextEventSpotlightCard({
             >
               <Text style={styles.typeBadgeText}>{formatEventType(item.type)}</Text>
             </View>
-            <Text style={styles.metaText}>
+            <Text style={styles.metaText} numberOfLines={2}>
+              {formatMetaSegment(item.relation, item.recurrence)}
+            </Text>
+          </View>
+
+          <View style={styles.originRow}>
+            <Text style={styles.originLabel}>{originLabel}</Text>
+            <Text style={styles.originDate}>{formatDisplayDate(item.anchorDate)}</Text>
+          </View>
+
+          <EventCounterBlock event={item} />
+
+          <View style={styles.nextRow}>
+            <Text style={styles.nextLabel}>Next</Text>
+            <Text style={styles.nextBullet}>·</Text>
+            <Text style={styles.nextDate}>
               {formatDisplayDate(item.computed.nextOccurrenceDate)}
+            </Text>
+            <Text style={styles.nextBullet}>·</Text>
+            <Text style={styles.nextCountdown}>
+              {formatSpotlightCountdown(item.computed.daysUntil)}
             </Text>
           </View>
 
@@ -99,8 +120,8 @@ export function NextEventSpotlightCard({
           </View>
 
           <Text style={styles.supportingText}>
-            Add a birthday, anniversary, or custom event and this spotlight will keep the next
-            one easy to scan.
+            Add a birthday, anniversary, or custom event and this spotlight will keep the next one
+            easy to scan.
           </Text>
 
           <View style={styles.statRow}>
@@ -136,6 +157,19 @@ function formatSpotlightCountdown(daysUntil: number) {
   }
 
   return `${daysUntil} days left`;
+}
+
+function formatMetaSegment(relation: string | null, recurrence: Recurrence) {
+  const segments = [relation, formatRecurrence(recurrence)].filter(Boolean) as string[];
+  return segments.join(' · ');
+}
+
+function formatRecurrence(recurrence: Recurrence) {
+  if (recurrence === 'monthly') {
+    return 'Monthly';
+  }
+
+  return 'Yearly';
 }
 
 function formatEventType(type: EventType) {
@@ -179,7 +213,7 @@ function createStyles(colors: ThemeColors) {
       borderWidth: 1,
       marginBottom: spacing.md,
       overflow: 'hidden',
-      padding: spacing.lg,
+      padding: spacing.md,
       position: 'relative',
     },
     glow: {
@@ -188,19 +222,19 @@ function createStyles(colors: ThemeColors) {
     },
     glowWarm: {
       backgroundColor: colors.celebrateGold,
-      height: 168,
-      opacity: 0.24,
-      right: -36,
-      top: -52,
-      width: 168,
+      height: 148,
+      opacity: 0.22,
+      right: -32,
+      top: -48,
+      width: 148,
     },
     glowAccent: {
       backgroundColor: colors.accentSoft,
-      bottom: -34,
-      height: 110,
-      left: -20,
-      opacity: 0.75,
-      width: 110,
+      bottom: -30,
+      height: 100,
+      left: -18,
+      opacity: 0.7,
+      width: 100,
     },
     eyebrow: {
       color: colors.textMuted,
@@ -210,7 +244,7 @@ function createStyles(colors: ThemeColors) {
       textTransform: 'uppercase',
     },
     content: {
-      gap: spacing.md,
+      gap: spacing.sm,
       marginTop: spacing.sm,
     },
     titleBlock: {
@@ -218,10 +252,10 @@ function createStyles(colors: ThemeColors) {
     },
     title: {
       color: colors.textPrimary,
-      fontSize: 31,
+      fontSize: 28,
       fontWeight: '800',
       letterSpacing: -0.4,
-      lineHeight: 36,
+      lineHeight: 32,
     },
     countdown: {
       color: colors.accent,
@@ -247,6 +281,54 @@ function createStyles(colors: ThemeColors) {
       fontWeight: '700',
     },
     metaText: {
+      color: colors.textSecondary,
+      flex: 1,
+      fontSize: 14,
+      fontWeight: '600',
+      lineHeight: 20,
+    },
+    originRow: {
+      gap: 2,
+    },
+    originLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '800',
+      letterSpacing: 0.9,
+      textTransform: 'uppercase',
+    },
+    originDate: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '600',
+      lineHeight: 20,
+    },
+    nextRow: {
+      alignItems: 'center',
+      columnGap: spacing.xs,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      rowGap: spacing.xs,
+    },
+    nextLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '800',
+      letterSpacing: 0.9,
+      textTransform: 'uppercase',
+    },
+    nextBullet: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    nextDate: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '600',
+      lineHeight: 20,
+    },
+    nextCountdown: {
       color: colors.textSecondary,
       fontSize: 14,
       fontWeight: '600',

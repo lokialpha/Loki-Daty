@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS events (
   profile_image_uri TEXT,
   anchor_date TEXT NOT NULL,
   recurrence TEXT NOT NULL DEFAULT 'yearly',
+  counter_style TEXT NOT NULL DEFAULT 'auto',
   notes TEXT,
   is_archived INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,

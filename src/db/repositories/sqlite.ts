@@ -6,6 +6,8 @@ import type {
   SettingsRecord,
 } from '../../features/events/domain/types';
 import type { NotificationHistoryRecord } from '../../features/notifications/domain/types';
+import { DEFAULT_COUNTER_STYLE } from '../../lib/dates/constants';
+import { normalizeCounterStyle } from '../../lib/dates/event-metrics';
 import {
   parseReminderPresets,
   serializeReminderPresets,
@@ -26,6 +28,7 @@ type EventRow = {
   profile_image_uri: string | null;
   anchor_date: string;
   recurrence: EventRecord['recurrence'];
+  counter_style: string | null;
   notes: string | null;
   is_archived: number;
   created_at: string;
@@ -79,6 +82,7 @@ function mapEventRow(row: EventRow): EventRecord {
     profileImageUri: row.profile_image_uri,
     anchorDate: row.anchor_date,
     recurrence: row.recurrence,
+    counterStyle: normalizeCounterStyle(row.counter_style ?? DEFAULT_COUNTER_STYLE),
     notes: row.notes,
     isArchived: row.is_archived === 1,
     createdAt: row.created_at,
@@ -171,11 +175,12 @@ export function createSQLiteRepositories(db: SQLiteDatabase): {
             profile_image_uri,
             anchor_date,
             recurrence,
+            counter_style,
             notes,
             is_archived,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             event.id,
             event.type,
@@ -184,6 +189,7 @@ export function createSQLiteRepositories(db: SQLiteDatabase): {
             event.profileImageUri,
             event.anchorDate,
             event.recurrence,
+            normalizeCounterStyle(event.counterStyle),
             event.notes,
             Number(event.isArchived),
             event.createdAt,
@@ -194,7 +200,7 @@ export function createSQLiteRepositories(db: SQLiteDatabase): {
       async update(event) {
         await db.runAsync(
           `UPDATE events
-           SET type = ?, title = ?, relation = ?, profile_image_uri = ?, anchor_date = ?, recurrence = ?, notes = ?, is_archived = ?, updated_at = ?
+           SET type = ?, title = ?, relation = ?, profile_image_uri = ?, anchor_date = ?, recurrence = ?, counter_style = ?, notes = ?, is_archived = ?, updated_at = ?
            WHERE id = ?`,
           [
             event.type,
@@ -203,6 +209,7 @@ export function createSQLiteRepositories(db: SQLiteDatabase): {
             event.profileImageUri,
             event.anchorDate,
             event.recurrence,
+            normalizeCounterStyle(event.counterStyle),
             event.notes,
             Number(event.isArchived),
             event.updatedAt,

@@ -22,6 +22,7 @@ import {
 import { useTheme } from '../../../theme/provider';
 import { radius, spacing, type ThemeColors } from '../../../theme/tokens';
 import { validateEventFormValues } from '../forms/schema';
+import { CounterStyleField } from './counter-style-field';
 import { DatePickerField } from './date-picker-field';
 import { EventTypeField } from './event-type-field';
 import { FormField } from './form-field';
@@ -270,6 +271,20 @@ export function EventForm({
           )}
         />
       ) : null}
+
+      <Controller
+        control={control}
+        name="counterStyle"
+        render={({ field: { value, onChange } }) => (
+          <FormField
+            error={errors.counterStyle?.message}
+            hint="Auto picks the best counter style for the event type and date."
+            label="Counter display"
+          >
+            <CounterStyleField value={value} onChange={onChange} />
+          </FormField>
+        )}
+      />
 
       <Controller
         control={control}
