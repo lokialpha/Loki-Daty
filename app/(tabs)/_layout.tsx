@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { AppState, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   getUnreadNotificationCount,
@@ -84,9 +85,14 @@ function SettingsTabIcon({ color, size, focused }: TabIconProps) {
   );
 }
 
+const TAB_BAR_BASE_HEIGHT = 72;
+const TAB_BAR_PADDING_BOTTOM = 8;
+const TAB_BAR_PADDING_TOP = 8;
+
 export default function TabsLayout() {
   const db = useSQLiteContext();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
 
   useEffect(() => {
@@ -143,9 +149,9 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: 72,
-          paddingBottom: 8,
-          paddingTop: 8,
+          height: TAB_BAR_BASE_HEIGHT + insets.bottom,
+          paddingBottom: TAB_BAR_PADDING_BOTTOM + insets.bottom,
+          paddingTop: TAB_BAR_PADDING_TOP,
         },
       }}
     >

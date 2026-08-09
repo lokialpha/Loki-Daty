@@ -301,6 +301,7 @@ export async function scheduleReminderNotificationsAsync(
         trigger: {
           type: SchedulableTriggerInputTypes.DATE,
           date: schedule.triggerDate,
+          ...(Platform.OS === 'android' ? { channelId: 'default' } : {}),
         },
       });
     } catch {
