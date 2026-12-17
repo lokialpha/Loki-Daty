@@ -1,3 +1,4 @@
+import { type Language, translator } from '../../i18n/format';
 import type {
   ReminderPreset,
   ReminderPresetDraft,
@@ -52,6 +53,7 @@ export function parseReminderPresetDrafts(
   drafts: ReminderPresetDraft[],
   options: {
     requireAtLeastOne?: boolean;
+    language?: Language;
   } = {}
 ): { success: true; value: ReminderPreset[] } | {
   success: false;
@@ -61,10 +63,11 @@ export function parseReminderPresetDrafts(
     key: keyof ReminderPresetDraft;
   };
 } {
+  const t = translator(options.language ?? 'en');
   if (options.requireAtLeastOne && drafts.length === 0) {
     return {
       success: false,
-      error: 'Add at least one reminder preset or turn reminders off.',
+      error: t("Add at least one reminder preset or turn reminders off.", "သတိပေးချိန် တစ်ခုထည့်ပါ သို့မဟုတ် သတိပေးချက်ပိတ်ပါ။"),
     };
   }
 
@@ -74,12 +77,12 @@ export function parseReminderPresetDrafts(
     const draft = drafts[index];
     const daysBeforeRaw = draft.daysBefore.trim();
     const timeLocal = draft.timeLocal.trim();
-    const label = `Reminder ${index + 1}`;
+    const label = t('Reminder', 'သတိပေးချိန်') + ' ' + (index + 1);
 
     if (!/^\d+$/.test(daysBeforeRaw)) {
       return {
         success: false,
-        error: `${label} needs a whole number of days before the event.`,
+        error: t(`${label} needs a whole number of days before the event.`, `${label} အတွက် ရက်အရေအတွက် ထည့်ပါ။`),
         field: {
           index,
           key: 'daysBefore',
@@ -91,7 +94,7 @@ export function parseReminderPresetDrafts(
     if (daysBefore < 0 || daysBefore > 365) {
       return {
         success: false,
-        error: `${label} must be between 0 and 365 days before the event.`,
+        error: t(`${label} must be between 0 and 365 days before the event.`, `${label} အတွက် ၀ မှ ၃၆၅ ရက်အတွင်း ရွေးပါ။`),
         field: {
           index,
           key: 'daysBefore',
@@ -102,7 +105,7 @@ export function parseReminderPresetDrafts(
     if (!isValidReminderTimeLocal(timeLocal)) {
       return {
         success: false,
-        error: `${label} time must use 24-hour HH:MM format.`,
+        error: t(`${label} time must use 24-hour HH:MM format.`, `${label} အတွက် ၂၄ နာရီစနစ် HH:MM သုံးပါ။`),
         field: {
           index,
           key: 'timeLocal',

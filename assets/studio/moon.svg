@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+<defs><linearGradient id="moon" x2=".5" y2="1"><stop stop-color="#ffeda3"/><stop offset="1" stop-color="#ffa978"/></linearGradient></defs>
+<circle cx="119" cy="80" r="74" fill="#573457"/>
+<circle cx="119" cy="80" r="66" fill="none" stroke="#ad7896" stroke-dasharray="2 5"/>
+<path d="M126 23a56 56 0 1 0 45 75A49 49 0 0 1 126 23" fill="url(#moon)"/>
+<path d="M142 89c-55-36-16-65 0-39 20-26 52 7 0 39" fill="#ff879b"/>
+<path d="M127 60q0-9 9-8" fill="none" stroke="#ffd5cf" stroke-width="4" stroke-linecap="round"/>
+<path fill="#ffebbe" d="M173 14l3 12 11 3-11 4-3 11-4-11-11-4 11-3zM45 41l3 10 9 3-9 3-3 10-4-10-10-3 10-3zM189 102l4 12 12 4-12 4-4 12-4-12-12-4 12-4z"/>
+<g fill="#ff9dba"><circle cx="59" cy="117" r="4"/><circle cx="205" cy="65" r="3"/><circle cx="77" cy="16" r="3"/><circle cx="36" cy="97" r="2"/></g>
+</svg>

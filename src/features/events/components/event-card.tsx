@@ -1,170 +1,69 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { EventListItem } from '../domain/types';
-import { formatDisplayDate } from '../../../lib/dates/date-only';
+import { countdown, eventLabel, localDay } from '../../../i18n/format';
+import { useLanguage } from '../../../i18n/provider';
+import { localDateFromDateOnly } from '../../../lib/dates/date-only';
 import { useTheme } from '../../../theme/provider';
-import { radius, spacing, type ThemeColors } from '../../../theme/tokens';
+import type { EventListItem } from '../domain/types';
 import { EventAvatar } from './event-avatar';
+import { EventSymbol } from './event-symbol';
 
 type EventCardProps = {
   item: EventListItem;
-  onPress?: () => void;
+  onPress: () => void;
+  occurrence?: string;
 };
 
-export function EventCard({ item, onPress }: EventCardProps) {
+export function EventCard({ item, onPress, occurrence }: EventCardProps) {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
-  const typeStyles =
-    item.type === 'birthday'
-      ? styles.typePillBirthday
-      : item.type === 'anniversary'
-        ? styles.typePillAnniversary
-        : styles.typePillCustom;
-  const detailLabel =
-    item.type === 'birthday' && item.computed.turningAge !== null
-      ? `Turning ${item.computed.turningAge}`
-      : item.type === 'anniversary' && item.computed.anniversaryYearCount !== null
-        ? `${item.computed.anniversaryYearCount} year${item.computed.anniversaryYearCount === 1 ? '' : 's'}`
-        : item.recurrence === 'monthly'
-          ? 'Monthly repeat'
-          : 'Yearly repeat';
+  const { language, t } = useLanguage();
+  const { type, computed } = item;
+  const ink = colors[type];
+  const date = localDay(localDateFromDateOnly(occurrence ?? computed.nextOccurrenceDate), language);
+  const milestone = computed.turningAge
+    ? t(`Turns ${computed.turningAge}`, `အသက် ${computed.turningAge} နှစ်`)
+    : computed.anniversaryYearCount
+      ? t(`${computed.anniversaryYearCount} yr`, `${computed.anniversaryYearCount} နှစ်`)
+      : item.recurrence === 'monthly' ? t('Monthly', 'လစဉ်') : t('Yearly', 'နှစ်စဉ်');
 
   return (
-    <Pressable onPress={onPress} style={styles.card}>
-      <View style={styles.topRow}>
-        <View style={styles.identityRow}>
-          <EventAvatar imageUri={item.profileImageUri} label={item.title} size={48} />
-          <View style={styles.copy}>
-            <Text numberOfLines={1} style={styles.title}>
-              {item.title}
-            </Text>
-            <Text numberOfLines={1} style={styles.subtitle}>
-              {item.relation ? `${item.relation} • ` : ''}
-              {formatDisplayDate(item.computed.nextOccurrenceDate)}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.countdownBadge}>
-          <Text style={styles.countdownText}>
-            {item.computed.daysUntil === 0
-              ? 'Today'
-              : `${item.computed.daysUntil}d`}
-          </Text>
-        </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.row, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
+    >
+      {item.profileImageUri
+        ? <EventAvatar imageUri={item.profileImageUri} label={item.title} />
+        : <EventSymbol type={type} />}
+      <View style={styles.copy}>
+        <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={2}>{item.title}</Text>
+        <Text style={[styles.meta, { color: ink }]}>
+          {eventLabel(type, language)}{item.relation ? ` · ${item.relation}` : ''}
+        </Text>
+        {!occurrence && <Text style={[styles.meta, { color: colors.textSecondary }]}>{date} · {milestone}</Text>}
       </View>
-
-      <View style={styles.footerRow}>
-        <View style={[styles.typePill, typeStyles]}>
-          <Text style={styles.typePillText}>{formatEventTypeLabel(item.type)}</Text>
-        </View>
-        <Text style={styles.detailText}>{detailLabel}</Text>
-        {item.remindersEnabled ? (
-          <Text style={styles.reminderText}>
-            {item.reminderCount} reminder{item.reminderCount === 1 ? '' : 's'}
+      <View style={styles.end}>
+        {!occurrence && !item.isArchived && (
+          <Text style={[styles.time, { backgroundColor: colors[`${type}Soft`], color: ink }]}>
+            {countdown(computed.daysUntil, language)}
           </Text>
-        ) : null}
+        )}
+        {item.remindersEnabled && !item.isArchived ? (
+          <Text style={{ color: colors.textMuted }}>
+            <Ionicons name="notifications-outline" size={15} /> {item.reminderCount}
+          </Text>
+        ) : <Ionicons name="chevron-forward" color={colors.textMuted} size={16} />}
       </View>
     </Pressable>
   );
 }
 
-function formatEventTypeLabel(type: EventListItem['type']) {
-  if (type === 'birthday') {
-    return 'Birthday';
-  }
-
-  if (type === 'anniversary') {
-    return 'Anniversary';
-  }
-
-  return 'Custom';
-}
-
-function createStyles(colors: ThemeColors) {
-  return StyleSheet.create({
-    card: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      gap: spacing.md,
-      padding: spacing.md,
-    },
-    topRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: spacing.sm,
-      justifyContent: 'space-between',
-    },
-    identityRow: {
-      alignItems: 'center',
-      flex: 1,
-      flexDirection: 'row',
-      gap: spacing.sm,
-      minWidth: 0,
-    },
-    copy: {
-      flex: 1,
-      gap: 2,
-      minWidth: 0,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 17,
-      fontWeight: '700',
-    },
-    subtitle: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    countdownBadge: {
-      backgroundColor: colors.countdownSoft,
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    countdownText: {
-      color: colors.countdownText,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    footerRow: {
-      alignItems: 'center',
-      columnGap: spacing.sm,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      rowGap: spacing.xs,
-    },
-    typePill: {
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    typePillBirthday: {
-      backgroundColor: colors.birthdaySoft,
-    },
-    typePillAnniversary: {
-      backgroundColor: colors.anniversarySoft,
-    },
-    typePillCustom: {
-      backgroundColor: colors.customSoft,
-    },
-    typePillText: {
-      color: colors.textPrimary,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    detailText: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    reminderText: {
-      color: colors.textMuted,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-  });
-}
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 20, gap: 11 },
+  copy: { flex: 1, gap: 3 },
+  title: { fontSize: 17, fontWeight: '700' },
+  meta: { fontSize: 13, fontWeight: '500' },
+  end: { alignItems: 'flex-end', maxWidth: '34%', gap: 8 },
+  time: { borderRadius: 12, paddingVertical: 5, paddingHorizontal: 9, fontWeight: '700', fontSize: 12 },
+});

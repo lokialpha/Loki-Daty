@@ -1,3 +1,6 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { eventLabel } from '../../../src/i18n/format';
+import { useLanguage } from '../../../src/i18n/provider';
 import { useCallback, useDeferredValue, useState } from 'react';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -6,6 +9,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import {
   ActivityIndicator,
   Modal,
+  ScrollView,
   Pressable,
   StyleSheet,
   Text,
@@ -29,28 +33,29 @@ type EventFilter = 'all' | EventType;
 type EventSort = 'upcoming' | 'title_asc' | 'title_desc' | 'longest_wait';
 type EventScope = 'active' | 'archived';
 
-const EVENT_FILTER_OPTIONS: Array<{ label: string; value: EventFilter }> = [
-  { label: 'All', value: 'all' },
-  { label: 'Birthday', value: 'birthday' },
-  { label: 'Anniversary', value: 'anniversary' },
-  { label: 'Custom', value: 'custom' },
-];
-
-const EVENT_SORT_OPTIONS: Array<{ label: string; value: EventSort }> = [
-  { label: 'Upcoming', value: 'upcoming' },
-  { label: 'Title A-Z', value: 'title_asc' },
-  { label: 'Title Z-A', value: 'title_desc' },
-  { label: 'Longest Wait', value: 'longest_wait' },
-];
-
-const EVENT_SCOPE_OPTIONS: Array<{ label: string; value: EventScope }> = [
-  { label: 'Active', value: 'active' },
-  { label: 'Archived', value: 'archived' },
-];
-
 export default function EventsListScreen() {
   const db = useSQLiteContext();
   const { colors } = useTheme();
+  const { t, language } = useLanguage();
+  const insets = useSafeAreaInsets();
+  const EVENT_FILTER_OPTIONS: Array<{ label: string; value: EventFilter }> = [
+    { label: t("All", "အားလုံး"), value: 'all' },
+    { label: t("Birthday", "မွေးနေ့"), value: 'birthday' },
+    { label: t("Anniversary", "နှစ်ပတ်လည်"), value: 'anniversary' },
+    { label: t("Custom", "အခြား"), value: 'custom' },
+  ];
+
+  const EVENT_SORT_OPTIONS: Array<{ label: string; value: EventSort }> = [
+    { label: t("Upcoming", "အနီးဆုံးရက်"), value: 'upcoming' },
+    { label: t("Title A-Z", "အမည် အစဉ်လိုက်"), value: 'title_asc' },
+    { label: t("Title Z-A", "အမည် ပြောင်းပြန်"), value: 'title_desc' },
+    { label: t("Longest Wait", "အဝေးဆုံးရက်"), value: 'longest_wait' },
+  ];
+
+  const EVENT_SCOPE_OPTIONS: Array<{ label: string; value: EventScope }> = [
+    { label: t("Active", "လက်ရှိ"), value: 'active' },
+    { label: t("Archived", "သီးသန့်"), value: 'archived' },
+  ];
   const styles = createStyles(colors);
   const [activeItems, setActiveItems] = useState<EventListItem[]>([]);
   const [archivedItems, setArchivedItems] = useState<EventListItem[]>([]);
@@ -116,6 +121,7 @@ export default function EventsListScreen() {
         item.title,
         item.relation ?? '',
         item.type,
+        eventLabel(item.type, language),
         item.recurrence,
         item.notes ?? '',
       ]
@@ -126,11 +132,11 @@ export default function EventsListScreen() {
     })
     .sort((left, right) => {
       if (activeSort === 'title_asc') {
-        return left.title.localeCompare(right.title);
+        return left.title.localeCompare(right.title, language);
       }
 
       if (activeSort === 'title_desc') {
-        return right.title.localeCompare(left.title);
+        return right.title.localeCompare(left.title, language);
       }
 
       if (activeSort === 'longest_wait') {
@@ -139,7 +145,7 @@ export default function EventsListScreen() {
           return daysComparison;
         }
 
-        return left.title.localeCompare(right.title);
+        return left.title.localeCompare(right.title, language);
       }
 
       const nextDateComparison = left.computed.nextOccurrenceDate.localeCompare(
@@ -149,10 +155,9 @@ export default function EventsListScreen() {
         return nextDateComparison;
       }
 
-      return left.title.localeCompare(right.title);
+      return left.title.localeCompare(right.title, language);
     });
   const hasRefinements = searchQuery.trim().length > 0 || activeFilter !== 'all' || activeSort !== 'upcoming';
-  const visibleScopeLabel = activeScope === 'archived' ? 'archived' : 'active';
 
   function closeSearch() {
     setSearchQuery('');
@@ -165,11 +170,14 @@ export default function EventsListScreen() {
   }
 
   return (
-    <Page title="All Events" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
+    <Page title={t("All Events", "မှတ်တမ်းများ")} subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
       <View style={styles.header}>
+        <Text style={{ flex: 1, fontWeight: '800', fontSize: 18, color: colors.textPrimary }}>
+          {t('Showing', 'စုစုပေါင်း')} {visibleItems.length}
+        </Text>
         <View style={styles.headerActions}>
           <Pressable
-            accessibilityLabel="Add event"
+            accessibilityLabel={t("Add event", "အသစ်ထည့်ရန်")}
             onPress={() => {
               router.push('/events/new');
             }}
@@ -178,7 +186,7 @@ export default function EventsListScreen() {
             <Ionicons color={colors.accentText} name="add" size={20} />
           </Pressable>
           <Pressable
-            accessibilityLabel="Search events"
+            accessibilityLabel={t("Search events", "ရှာဖွေရန်")}
             onPress={() => {
               setIsSearchVisible((current) => !current);
             }}
@@ -194,7 +202,7 @@ export default function EventsListScreen() {
             />
           </Pressable>
           <Pressable
-            accessibilityLabel="Filter and sort events"
+            accessibilityLabel={t("Filter and sort events", "စစ်ထုတ်ပြီး စီရန်")}
             onPress={() => {
               setIsOptionsVisible(true);
             }}
@@ -221,12 +229,12 @@ export default function EventsListScreen() {
             autoFocus
             clearButtonMode="while-editing"
             onChangeText={setSearchQuery}
-            placeholder={`Search ${visibleScopeLabel} events`}
+            placeholder={t('Search names, notes or types', 'အမည်၊ မှတ်စု သို့မဟုတ် အမျိုးအစား ရှာပါ')}
             placeholderTextColor={colors.textMuted}
             style={styles.searchInput}
             value={searchQuery}
           />
-          <Pressable accessibilityLabel="Close search" onPress={closeSearch}>
+          <Pressable accessibilityLabel={t("Close search", "ရှာဖွေမှု ပိတ်ရန်")} onPress={closeSearch}>
             <Ionicons color={colors.textMuted} name="close" size={18} />
           </Pressable>
         </View>
@@ -263,39 +271,39 @@ export default function EventsListScreen() {
       {loading ? (
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.loadingText}>Loading events...</Text>
+          <Text style={styles.loadingText}>{t("Loading events...", "ဖွင့်နေသည်…")}</Text>
         </View>
       ) : null}
 
       {!loading && totalItems === 0 ? (
         <SectionCard
-          eyebrow="Empty state"
-          title="No saved events"
-          description="Use the add button above to create your first event."
+          eyebrow={t("Get started", "စတင်ရန်")}
+          title={t("No saved events", "မှတ်တမ်းမရှိသေးပါ")}
+          description={t("Use the add button above to create your first event.", "အပေါ်က အပေါင်းပုံကို နှိပ်ပြီး ပထမဆုံးမှတ်တမ်း ထည့်ပါ။")}
         />
       ) : null}
 
       {!loading && activeScope === 'active' && activeItems.length === 0 && archivedItems.length > 0 ? (
         <SectionCard
-          eyebrow="Active"
-          title="No active events"
-          description="Everything is currently archived. Switch to Archived whenever you want to restore one."
+          eyebrow={t("Active", "လက်ရှိ")}
+          title={t("No active events", "လက်ရှိမှတ်တမ်း မရှိပါ")}
+          description={t("Everything is currently archived. Switch to Archived whenever you want to restore one.", "သီးသန့်ထဲမှာ ပြန်ဖွင့်နိုင်ပါတယ်။")}
         />
       ) : null}
 
-      {!loading && activeScope === 'archived' && archivedItems.length === 0 ? (
+      {!loading && totalItems > 0 && activeScope === 'archived' && archivedItems.length === 0 ? (
         <SectionCard
-          eyebrow="Archive"
-          title="No archived events"
-          description="Archived events will appear here after you archive them from an event detail screen."
+          eyebrow={t("Archive", "သီးသန့်")}
+          title={t("No archived events", "သီးသန့်သိမ်းထားတာ မရှိသေးပါ")}
+          description={t("Archived events will appear here after you archive them from an event detail screen.", "အသေးစိတ်ထဲကနေ သီးသန့်သိမ်းလိုက်ရင် ဒီမှာ မြင်ရပါမယ်။")}
         />
       ) : null}
 
       {!loading && sourceItems.length > 0 && visibleItems.length === 0 ? (
         <SectionCard
-          eyebrow="No matches"
-          title="Nothing matched"
-          description={`Try a different search or reset the active filters for your ${visibleScopeLabel} events.`}
+          eyebrow={t("No matches", "ရှာဖွေမှု")}
+          title={t("Nothing matched", "ရှာမတွေ့ပါ")}
+          description={t('Try another search or clear your filters.', 'အခြားစာလုံးနဲ့ ရှာပါ သို့မဟုတ် စစ်ထုတ်မှုကို ဖယ်ပါ။')}
         />
       ) : null}
 
@@ -328,19 +336,20 @@ export default function EventsListScreen() {
             }}
             style={styles.sheetBackdrop}
           />
-          <View style={styles.sheetCard}>
+          <ScrollView style={{ maxHeight: '90%', backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}
+            contentContainerStyle={[styles.sheetCard, { paddingBottom: insets.bottom + spacing.lg }]}>
             <View style={styles.sheetHandle} />
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Filter & Sort</Text>
+              <Text style={styles.sheetTitle}>{t("Filter & Sort", "စစ်ထုတ်ပြီး စီရန်")}</Text>
               {activeFilter !== 'all' || activeSort !== 'upcoming' ? (
                 <Pressable onPress={resetOptions}>
-                  <Text style={styles.sheetResetText}>Reset</Text>
+                  <Text style={styles.sheetResetText}>{t("Reset", "မူလအတိုင်း")}</Text>
                 </Pressable>
               ) : null}
             </View>
 
             <View style={styles.sheetSection}>
-              <Text style={styles.sheetSectionLabel}>Type</Text>
+              <Text style={styles.sheetSectionLabel}>{t("Type", "အမျိုးအစား")}</Text>
               <View style={styles.sheetOptionList}>
                 {EVENT_FILTER_OPTIONS.map((option) => {
                   const selected = activeFilter === option.value;
@@ -374,7 +383,7 @@ export default function EventsListScreen() {
             </View>
 
             <View style={styles.sheetSection}>
-              <Text style={styles.sheetSectionLabel}>Sort by</Text>
+              <Text style={styles.sheetSectionLabel}>{t("Sort by", "အစီအစဉ်")}</Text>
               <View style={styles.sheetOptionList}>
                 {EVENT_SORT_OPTIONS.map((option) => {
                   const selected = activeSort === option.value;
@@ -413,9 +422,9 @@ export default function EventsListScreen() {
               }}
               style={styles.sheetDoneButton}
             >
-              <Text style={styles.sheetDoneButtonText}>Done</Text>
+              <Text style={styles.sheetDoneButtonText}>{t("Done", "ပြီးပါပြီ")}</Text>
             </Pressable>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </Page>
@@ -471,7 +480,7 @@ function createStyles(colors: ThemeColors) {
       paddingVertical: spacing.sm,
     },
     scopeToggle: {
-      alignSelf: 'flex-start',
+      alignSelf: 'stretch',
       backgroundColor: colors.surface,
       borderColor: colors.border,
       borderRadius: 999,
@@ -480,8 +489,10 @@ function createStyles(colors: ThemeColors) {
       padding: 4,
     },
     scopeButton: {
+      alignItems: 'center',
+      flex: 1,
       borderRadius: 999,
-      minHeight: 34,
+      minHeight: 42,
       justifyContent: 'center',
       paddingHorizontal: spacing.md,
     },

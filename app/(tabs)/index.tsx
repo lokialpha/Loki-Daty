@@ -1,452 +1,169 @@
-import { useCallback, useState } from 'react';
-
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Page } from '../../src/components/page';
-import { HOME_BUCKETS } from '../../src/constants/home';
 import { isReleasedSQLiteHandleError } from '../../src/db/errors';
-import { EventAvatar } from '../../src/features/events/components/event-avatar';
+import { EventCard } from '../../src/features/events/components/event-card';
 import { GreetingBox } from '../../src/features/events/components/greeting-box';
-import {
-  NextEventSpotlightCard,
-  type SpotlightStat,
-} from '../../src/features/events/components/next-event-spotlight-card';
-import {
-  getHomeSections,
-  refreshNotificationPermissionStatus,
-  type HomeSection,
-} from '../../src/features/events/data/service';
-import type { EventListItem, EventType, HomeBucket } from '../../src/features/events/domain/types';
+import { MonthCalendar } from '../../src/features/events/components/month-calendar';
+import { NextEventSpotlightCard } from '../../src/features/events/components/next-event-spotlight-card';
+import { getHomeSections, getSettingsSnapshot, type HomeSection } from '../../src/features/events/data/service';
+import type { LeapDayPolicy } from '../../src/features/events/domain/types';
 import { createOfflineGreetingDraft } from '../../src/features/events/lib/greetings';
-import { formatDisplayDate } from '../../src/lib/dates/date-only';
+import { celebrationLabel } from '../../src/features/events/lib/card-studio';
+import { localDay } from '../../src/i18n/format';
+import { useLanguage } from '../../src/i18n/provider';
+import { todayDateOnly } from '../../src/lib/dates/date-only';
+import { DEFAULT_LEAP_DAY_POLICY } from '../../src/lib/dates/constants';
 import { useTheme } from '../../src/theme/provider';
-import { radius, spacing, type ThemeColors } from '../../src/theme/tokens';
-
-const HOME_PREVIEW_LIMIT = 2;
-
-type BucketSummary = {
-  key: HomeBucket;
-  label: string;
-  description: string;
-  count: number;
-};
 
 export default function HomeScreen() {
   const db = useSQLiteContext();
   const { colors } = useTheme();
-  const styles = createStyles(colors);
-  const [sections, setSections] = useState<HomeSection[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { language, t } = useLanguage();
+  const [sections, setSections] = useState<HomeSection[] | null>(null);
+  const [today, setToday] = useState(todayDateOnly);
+  const [policy, setPolicy] = useState<LeapDayPolicy>(DEFAULT_LEAP_DAY_POLICY);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-
+      let timer: ReturnType<typeof setTimeout>;
       async function load() {
+        clearTimeout(timer);
+        const now = new Date();
+        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        timer = setTimeout(load, midnight.getTime() - now.getTime() + 100);
         try {
-          setLoading(true);
-          await refreshNotificationPermissionStatus(db);
-          const nextSections = await getHomeSections(db);
-          if (active) {
-            setSections(nextSections);
-            setLoading(false);
-          }
+          const [next, settings] = await Promise.all([getHomeSections(db), getSettingsSnapshot(db)]);
+          if (!active) return;
+          setSections(next);
+          setPolicy(settings.leapDayPolicy);
+          setToday(todayDateOnly());
+          setFailed(false);
         } catch (error) {
-          if (!isReleasedSQLiteHandleError(error)) {
-            console.error(error);
-          }
-
-          if (active) {
-            setLoading(false);
-          }
+          if (active && !isReleasedSQLiteHandleError(error)) setFailed(true);
         }
       }
-
       void load();
-
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') void load();
+      });
       return () => {
         active = false;
+        clearTimeout(timer);
+        subscription.remove();
       };
-    }, [db])
+    }, [db, retry])
   );
 
-  const allItems = sections.flatMap((section) => section.items);
-  const totalEvents = allItems.length;
-  const remindersEnabledCount = allItems.filter((item) => item.remindersEnabled).length;
-  const todayCount = sections.find((section) => section.key === 'today')?.items.length ?? 0;
-  const thisWeekCount = sections.find((section) => section.key === 'this_week')?.items.length ?? 0;
-  const dueSoonCount = todayCount + thisWeekCount;
-  const nextItem = allItems[0] ?? null;
-  const visibleSections = sections.filter((section) => section.items.length > 0);
-  const bucketSummaries: BucketSummary[] = HOME_BUCKETS.map((bucket) => ({
-    key: bucket.key,
-    label: bucket.label,
-    description: bucket.description,
-    count: sections.find((section) => section.key === bucket.key)?.items.length ?? 0,
-  }));
-  const greetingDraft = createOfflineGreetingDraft(nextItem ?? null);
-  const stats: SpotlightStat[] = [
-    { label: 'Saved', value: String(totalEvents) },
-    { label: 'Reminders', value: String(remindersEnabledCount) },
-    { label: 'Due Soon', value: String(dueSoonCount) },
-  ];
+  const items = sections?.flatMap((section) => section.items) ?? [];
+  const next = items[0];
+  const celebrations = items.filter((item) => item.computed.nextOccurrenceDate === today && item.computed.daysUntil === 0);
+  function openStudio(eventId: string) {
+    router.push({ pathname: '/events/[eventId]/share', params: { eventId } });
+  }
+  const labels = {
+    today: t('Today', 'ယနေ့'), this_week: t('Next 7 days', 'လာမည့် ၇ ရက်'),
+    this_month: t('Later this month', 'ယခုလအတွင်း'), upcoming: t('Coming up', 'နောက်ရက်များ'),
+  };
 
   return (
-    <Page
-      title="Loki - Daty"
-      subtitle="Offline-first tracker for birthdays, anniversaries, and important dates."
-      safeAreaEdges={['left', 'right']}
-      showHero={false}
-    >
-      <NextEventSpotlightCard
-        item={nextItem}
-        loading={loading}
-        onAddEvent={() => {
-          router.push('/events/new');
-        }}
-        onSeeAll={() => {
-          router.push('/events');
-        }}
-        onViewDetails={() => {
-          if (!nextItem) {
-            return;
-          }
-
-          router.push(`/events/${nextItem.id}`);
-        }}
-        stats={stats}
-      />
-
-      <GreetingBox
-        description={
-          nextItem
-            ? `Using ${nextItem.title} and its saved milestone data from this device.`
-            : 'Using the built-in generic template until you save an event.'
-        }
-        message={greetingDraft.message}
-        title={nextItem ? 'Suggested Greeting For Next Up' : 'Suggested Greeting Template'}
-      />
-
-      {loading ? (
-        <View style={styles.loadingState}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={styles.loadingText}>Loading your dashboard...</Text>
+    <Page title="Loki · Daty" subtitle="" showHero={false} safeAreaEdges={['top', 'left', 'right']}>
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.today, { color: colors.textMuted }]}>{localDay(new Date(), language)}</Text>
+          <Text style={[styles.brand, { color: colors.textPrimary }]}>Loki<Text style={{ color: colors.birthday }}> · </Text>Daty</Text>
         </View>
-      ) : null}
-
-      {!loading && totalEvents > 0 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Add event', 'မှတ်တမ်းထည့်ရန်')}
+          style={[styles.add, { backgroundColor: colors.accentSoft }]} onPress={() => router.push('/events/new')}>
+          <Ionicons name="add" size={26} color={colors.textPrimary} />
+        </Pressable>
+      </View>
+      <View style={styles.shortcuts}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/capsules')}
+          style={({ pressed }) => [styles.shortcut, { backgroundColor: '#143F32', opacity: pressed ? 0.75 : 1 }]}>
+          <Image source={require('../../assets/studio/capsule.svg')} contentFit="contain" style={styles.art} />
+          <Text style={[styles.shortcutTitle, { color: '#F4FFDE' }]}>{t('Time Capsule', 'အမှတ်တရသေတ္တာ')}</Text>
+          <Text style={{ color: '#D4E7BC', fontSize: 12 }}>{t('Write to the future ↗', 'အနာဂတ်ဆီ စာရေးရန် ↗')}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => next ? openStudio(next.id) : router.push('/events')}
+          style={({ pressed }) => [styles.shortcut, { backgroundColor: '#FFE2D5', opacity: pressed ? 0.75 : 1 }]}>
+          <Image source={require('../../assets/studio/letter.svg')} contentFit="contain" style={styles.art} />
+          <Text style={[styles.shortcutTitle, { color: '#59263A' }]}>{t('Card Studio', 'ကတ်စတူဒီယို')}</Text>
+          <Text style={{ color: '#7B3E45', fontSize: 12 }}>{next
+            ? t('Make a card ↗', 'ကတ်ဖန်တီးရန် ↗') : t('Choose an event ↗', 'မှတ်တမ်းရွေးရန် ↗')}</Text>
+        </Pressable>
+      </View>
+      {celebrations.length > 0 && <View style={{ gap: 8 }}>
+        <Text style={[styles.heading, { color: colors.textPrimary }]}>{t('Celebrate today', 'ဒီနေ့ ဂုဏ်ပြုရမယ့်ပွဲများ')}</Text>
+        {celebrations.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => openStudio(item.id)}
+          style={({ pressed }) => [styles.celebrate, {
+            backgroundColor: colors[`${item.type}Soft`], opacity: pressed ? 0.75 : 1,
+          }]}>
+          <Ionicons name={item.type === 'birthday' ? 'gift' : item.type === 'anniversary' ? 'heart' : 'sparkles'}
+            color={colors[item.type]} size={25} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ color: colors[item.type], fontWeight: '800' }}>{celebrationLabel(item.computed, item.type, language)}</Text>
+            <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800' }}>{item.title}</Text>
+            <Text style={{ color: colors.textSecondary }}>{t('Open Celebration Card', 'ဂုဏ်ပြုကတ် ဖွင့်ရန်')}</Text>
+          </View>
+          <Ionicons name="arrow-forward" color={colors[item.type]} size={19} />
+        </Pressable>)}
+      </View>}
+      {failed ? (
+        <Pressable onPress={() => setRetry((value) => value + 1)}>
+          <Text style={{ color: colors.danger }}>{t('Could not load events. Tap to retry.', 'ဖွင့်မရပါ။ ထပ်စမ်းရန် နှိပ်ပါ။')}</Text>
+        </Pressable>
+      ) : !sections ? <ActivityIndicator color={colors.accent} /> : (
         <>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>Bucket Snapshot</Text>
-            <Text style={styles.sectionDescription}>
-              Counts stay visible here so the rest of the home page can stay compact.
-            </Text>
-          </View>
-
-          <View style={styles.bucketGrid}>
-            {bucketSummaries.map((bucket) => (
-              <View
-                key={bucket.key}
-                style={[
-                  styles.bucketCard,
-                  { backgroundColor: getBucketBackgroundColor(bucket.key, colors) },
-                ]}
-              >
-                <Text style={styles.bucketCount}>{bucket.count}</Text>
-                <Text style={styles.bucketLabel}>{bucket.label}</Text>
-                <Text style={styles.bucketDescription}>{bucket.description}</Text>
+          <NextEventSpotlightCard item={next} onPress={() => router.push(next ? `/events/${next.id}` : '/events/new')} />
+          <MonthCalendar items={items} today={today} policy={policy} />
+          {next && (
+            <>
+              <View style={styles.row}>
+                <Text style={[styles.heading, { color: colors.textPrimary }]}>
+                  {t('Your dates', 'မှတ်တမ်းများ')} · {items.length}
+                </Text>
+                <Pressable hitSlop={10} onPress={() => router.push('/events')}>
+                  <Text style={{ color: colors.accent, fontWeight: '700' }}>{t('See all', 'အားလုံးကြည့်ရန်')}</Text>
+                </Pressable>
               </View>
-            ))}
-          </View>
-
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>Coming Up</Text>
-            <Text style={styles.sectionDescription}>
-              Short previews from each active bucket. Use the Events tab for the full list.
-            </Text>
-          </View>
-
-          <View style={styles.sectionList}>
-            {visibleSections.map((section) => {
-              const bucketMeta = HOME_BUCKETS.find((bucket) => bucket.key === section.key);
-              if (!bucketMeta) {
-                return null;
-              }
-
-              const previewItems = section.items.slice(0, HOME_PREVIEW_LIMIT);
-              const hiddenCount = Math.max(0, section.items.length - previewItems.length);
-
-              return (
-                <View key={section.key} style={styles.previewCard}>
-                  <View style={styles.previewHeader}>
-                    <View>
-                      <Text style={styles.previewEyebrow}>{bucketMeta.label}</Text>
-                      <Text style={styles.previewTitle}>
-                        {section.items.length} event{section.items.length === 1 ? '' : 's'}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.previewBadge,
-                        { backgroundColor: getBucketBackgroundColor(section.key, colors) },
-                      ]}
-                    >
-                      <Text style={styles.previewBadgeText}>{bucketMeta.label}</Text>
-                    </View>
-                  </View>
-
-                  <Text style={styles.previewDescription}>{bucketMeta.description}</Text>
-
-                  <View style={styles.previewItems}>
-                    {previewItems.map((item) => (
-                      <Pressable
-                        key={item.id}
-                        onPress={() => {
-                          router.push(`/events/${item.id}`);
-                        }}
-                        style={styles.previewRow}
-                      >
-                        <View style={styles.previewRowCopy}>
-                          <EventAvatar imageUri={item.profileImageUri} label={item.title} size={40} />
-                          <View style={styles.previewRowText}>
-                            <Text style={styles.previewRowTitle}>{item.title}</Text>
-                            <Text style={styles.previewRowMeta}>
-                              {formatEventType(item.type)} •{' '}
-                              {formatDisplayDate(item.computed.nextOccurrenceDate)} •{' '}
-                              {getEventSummaryLabel(item)}
-                            </Text>
-                          </View>
-                        </View>
-                        <View style={styles.previewCountdownPill}>
-                          <Text style={styles.previewCountdownText}>
-                            {formatCountdownLabel(item.computed.daysUntil)}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    ))}
-                  </View>
-
-                  {hiddenCount > 0 ? (
-                    <Text style={styles.moreText}>
-                      +{hiddenCount} more saved in this bucket. Open All Events to browse the rest.
-                    </Text>
-                  ) : null}
+              {sections.filter((section) => section.items.length).map((section) => (
+                <View key={section.key} style={{ gap: 8 }}>
+                  <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>
+                    {labels[section.key]} · {section.items.length}
+                  </Text>
+                  {section.items.slice(0, 2).map((item) =>
+                    <EventCard item={item} key={item.id} onPress={() => router.push(`/events/${item.id}`)} />
+                  )}
                 </View>
-              );
-            })}
-          </View>
+              ))}
+              <GreetingBox title={t('A greeting for', 'ဆုတောင်းစာ') + ' ' + next.title}
+                message={createOfflineGreetingDraft(next, language).message} />
+            </>
+          )}
         </>
-      ) : null}
+      )}
     </Page>
   );
 }
 
-function formatCountdownLabel(daysUntil: number) {
-  if (daysUntil === 0) {
-    return 'Today';
-  }
-
-  return `${daysUntil} day${daysUntil === 1 ? '' : 's'}`;
-}
-
-function formatEventType(type: EventType) {
-  if (type === 'birthday') {
-    return 'Birthday';
-  }
-
-  if (type === 'anniversary') {
-    return 'Anniversary';
-  }
-
-  return 'Custom';
-}
-
-function getEventSummaryLabel(item: EventListItem) {
-  if (item.type === 'birthday' && item.computed.turningAge !== null) {
-    return `Turning ${item.computed.turningAge}`;
-  }
-
-  if (item.type === 'anniversary' && item.computed.anniversaryYearCount !== null) {
-    return `${item.computed.anniversaryYearCount} year milestone`;
-  }
-
-  if (item.type === 'anniversary' && item.computed.anniversaryMonthCount !== null) {
-    return `${item.computed.anniversaryMonthCount} month milestone`;
-  }
-
-  return item.recurrence === 'monthly' ? 'Monthly repeat' : 'Yearly repeat';
-}
-
-function getBucketBackgroundColor(bucket: HomeBucket, colors: ThemeColors) {
-  if (bucket === 'today') {
-    return colors.birthdaySoft;
-  }
-
-  if (bucket === 'this_week') {
-    return colors.warningSoft;
-  }
-
-  if (bucket === 'this_month') {
-    return colors.customSoft;
-  }
-
-  return colors.anniversarySoft;
-}
-
-function createStyles(colors: ThemeColors) {
-  return StyleSheet.create({
-    loadingState: {
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.lg,
-    },
-    loadingText: {
-      color: colors.textMuted,
-      fontSize: 14,
-    },
-    sectionHeader: {
-      gap: spacing.xs,
-      marginBottom: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    sectionLabel: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 0.9,
-      textTransform: 'uppercase',
-    },
-    sectionDescription: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    bucketGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-    },
-    bucketCard: {
-      borderRadius: radius.lg,
-      flexGrow: 1,
-      minHeight: 130,
-      minWidth: '47%',
-      padding: spacing.md,
-    },
-    bucketCount: {
-      color: colors.textPrimary,
-      fontSize: 28,
-      fontWeight: '800',
-    },
-    bucketLabel: {
-      color: colors.textPrimary,
-      fontSize: 15,
-      fontWeight: '700',
-      marginTop: spacing.xs,
-    },
-    bucketDescription: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 18,
-      marginTop: spacing.xs,
-    },
-    sectionList: {
-      gap: spacing.md,
-    },
-    previewCard: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      padding: spacing.lg,
-    },
-    previewHeader: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-    },
-    previewEyebrow: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 0.8,
-      textTransform: 'uppercase',
-    },
-    previewTitle: {
-      color: colors.textPrimary,
-      fontSize: 20,
-      fontWeight: '700',
-      marginTop: 2,
-    },
-    previewBadge: {
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    previewBadgeText: {
-      color: colors.textPrimary,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    previewDescription: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-      marginTop: spacing.sm,
-    },
-    previewItems: {
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    previewRow: {
-      alignItems: 'center',
-      backgroundColor: colors.background,
-      borderRadius: radius.md,
-      flexDirection: 'row',
-      gap: spacing.sm,
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    previewRowCopy: {
-      alignItems: 'center',
-      flex: 1,
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    previewRowText: {
-      flex: 1,
-      gap: 2,
-    },
-    previewRowTitle: {
-      color: colors.textPrimary,
-      fontSize: 15,
-      fontWeight: '700',
-    },
-    previewRowMeta: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 18,
-    },
-    previewCountdownPill: {
-      backgroundColor: colors.countdownSoft,
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    previewCountdownText: {
-      color: colors.countdownText,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    moreText: {
-      color: colors.textMuted,
-      fontSize: 13,
-      lineHeight: 18,
-      marginTop: spacing.md,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  today: { fontSize: 13, fontWeight: '600', marginBottom: 3 },
+  brand: { fontWeight: '900', fontSize: 36, letterSpacing: -1.3 },
+  add: { height: 50, width: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 25 },
+  heading: { flex: 1, fontWeight: '800', fontSize: 21 },
+  shortcuts: { flexDirection: 'row', gap: 10 },
+  shortcut: { flex: 1, minWidth: 0, borderRadius: 22, padding: 12, gap: 5 },
+  shortcutTitle: { fontSize: 16, fontWeight: '900' },
+  art: { width: '100%', height: 62 },
+  celebrate: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18 },
+});

@@ -1,9 +1,12 @@
+import { eventLabel } from '../../../i18n/format';
+import { EventSymbol } from './event-symbol';
+import { useLanguage } from '../../../i18n/provider';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { EventType } from '../domain/types';
 import { EVENT_TYPE_OPTIONS } from '../forms/event-form-config';
 import { useTheme } from '../../../theme/provider';
-import { radius, spacing, type ThemeColors } from '../../../theme/tokens';
+import { radius, spacing } from '../../../theme/tokens';
 
 type EventTypeFieldProps = {
   value: EventType;
@@ -12,7 +15,8 @@ type EventTypeFieldProps = {
 
 export function EventTypeField({ value, onChange }: EventTypeFieldProps) {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
+  const { language } = useLanguage();
+  const styles = createStyles();
 
   return (
     <View style={styles.row}>
@@ -22,10 +26,14 @@ export function EventTypeField({ value, onChange }: EventTypeFieldProps) {
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
-            style={[styles.option, selected ? styles.optionSelected : styles.optionIdle]}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            style={[styles.option, { borderColor: selected ? colors[option.value] : colors.border,
+              backgroundColor: selected ? colors[`${option.value}Soft`] : colors.surface }]}
           >
-            <Text style={[styles.optionText, selected ? styles.optionTextSelected : styles.optionTextIdle]}>
-              {option.label}
+            <EventSymbol type={option.value} size={36} />
+            <Text style={[styles.optionText, { color: selected ? colors[option.value] : colors.textPrimary }]}>
+              {eventLabel(option.value, language)}
             </Text>
           </Pressable>
         );
@@ -34,7 +42,7 @@ export function EventTypeField({ value, onChange }: EventTypeFieldProps) {
   );
 }
 
-function createStyles(colors: ThemeColors) {
+function createStyles() {
   return StyleSheet.create({
     row: {
       flexDirection: 'row',
@@ -42,27 +50,13 @@ function createStyles(colors: ThemeColors) {
     },
     option: {
       alignItems: 'center',
-      borderRadius: 999,
+      borderRadius: radius.lg,
+      borderWidth: 1.5,
+      gap: 6,
       flex: 1,
-      minHeight: 48,
       justifyContent: 'center',
-      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
     },
-    optionSelected: {
-      backgroundColor: colors.accent,
-    },
-    optionIdle: {
-      backgroundColor: colors.accentSoft,
-    },
-    optionText: {
-      fontSize: 14,
-      fontWeight: '700',
-    },
-    optionTextSelected: {
-      color: colors.accentText,
-    },
-    optionTextIdle: {
-      color: colors.textPrimary,
-    },
+    optionText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
   });
 }

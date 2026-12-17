@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+<defs>
+  <linearGradient id="gold" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#ffde82"/><stop offset=".25" stop-color="#fff4ca"/><stop offset=".54" stop-color="#cf873c"/><stop offset=".76" stop-color="#fff1ac"/><stop offset="1" stop-color="#eda358"/></linearGradient>
+  <linearGradient id="pink" x2=".8" y2=".85"><stop stop-color="#ffb398"/><stop offset=".4" stop-color="#fff2d3"/><stop offset=".75" stop-color="#e27b6c"/><stop offset="1" stop-color="#ffc29c"/></linearGradient>
+</defs>
+<ellipse cx="120" cy="87" rx="101" ry="54" fill="none" stroke="#c79c67" opacity=".4" transform="rotate(-14 120 87)"/>
+<g fill="none" stroke-width="11">
+<circle cx="91" cy="91" r="43" stroke="url(#gold)"/>
+<circle cx="146" cy="91" r="43" stroke="url(#pink)"/>
+<path d="M125 65q14 20 7 39" stroke="#ffdf94"/>
+</g>
+<path d="M140 28l12-15 23 6 4 16-24 14z" fill="#fff0d1"/>
+<path d="M140 28l39 7-24 14z" fill="#dfac79"/><path d="M155 49l-3-19 11-14 6 17z" fill="#fff8eb"/>
+<g fill="#ffdc9f"><path d="M49 17l4 13 12 4-12 4-4 12-4-12-12-4 12-4zM204 68l3 9 9 3-9 3-3 9-3-9-9-3 9-3zM112 120l3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/><circle cx="89" cy="26" r="3"/><circle cx="35" cy="114" r="3"/><circle cx="194" cy="121" r="3"/></g>
+</svg>

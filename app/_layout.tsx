@@ -1,3 +1,4 @@
+import { useLanguage } from '../src/i18n/provider';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -10,6 +11,7 @@ import { ThemeProvider, useTheme } from '../src/theme/provider';
 
 function RootNavigator() {
   const { colors, resolvedColorScheme } = useTheme();
+  const { t } = useLanguage();
 
   return (
     <>
@@ -28,10 +30,12 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="events/new" options={{ title: 'Add Event' }} />
-        <Stack.Screen name="events/[eventId]" options={{ title: 'Event Details' }} />
-        <Stack.Screen name="events/[eventId]/edit" options={{ title: 'Edit Event' }} />
-        <Stack.Screen name="settings/reminders" options={{ title: 'Reminder Settings' }} />
+        <Stack.Screen name="events/new" options={{ title: t('Add Event', 'မှတ်တမ်းထည့်ရန်') }} />
+        <Stack.Screen name="events/[eventId]" options={{ title: t('Event Details', 'အသေးစိတ်') }} />
+        <Stack.Screen name="events/[eventId]/edit" options={{ title: t('Edit Event', 'မှတ်တမ်းပြင်ရန်') }} />
+        <Stack.Screen name="events/[eventId]/share" options={{ title: t('Card Studio', 'ကတ်စတူဒီယို') }} />
+        <Stack.Screen name="capsules" options={{ title: t('Time Capsule', 'အမှတ်တရသေတ္တာ') }} />
+        <Stack.Screen name="settings/reminders" options={{ title: t('Reminder Settings', 'သတိပေးချိန်များ') }} />
       </Stack>
     </>
   );

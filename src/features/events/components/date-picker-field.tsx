@@ -1,3 +1,5 @@
+import { localDay } from '../../../i18n/format';
+import { useLanguage } from '../../../i18n/provider';
 import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerEvent,
@@ -14,7 +16,6 @@ import {
 
 import {
   formatDateOnly,
-  formatDisplayDate,
   isValidDateOnly,
   localDateFromDateOnly,
 } from '../../../lib/dates/date-only';
@@ -24,6 +25,7 @@ import { radius, spacing, type ThemeColors } from '../../../theme/tokens';
 type DatePickerFieldProps = {
   value: string;
   onChange: (value: string) => void;
+  minimumDate?: Date;
 };
 
 function getPickerDate(value: string) {
@@ -34,11 +36,13 @@ function getPickerDate(value: string) {
   return new Date();
 }
 
-export function DatePickerField({ value, onChange }: DatePickerFieldProps) {
+export function DatePickerField({ value, onChange, minimumDate }: DatePickerFieldProps) {
   const { colors, resolvedColorScheme } = useTheme();
+  const { t, language } = useLanguage();
   const styles = createStyles(colors);
   const [showInlinePicker, setShowInlinePicker] = useState(false);
-  const pickerDate = getPickerDate(value);
+  const selectedDate = getPickerDate(value);
+  const pickerDate = minimumDate && selectedDate < minimumDate ? minimumDate : selectedDate;
   const hasValue = isValidDateOnly(value);
 
   function commitDate(nextDate: Date) {
@@ -60,6 +64,7 @@ export function DatePickerField({ value, onChange }: DatePickerFieldProps) {
       DateTimePickerAndroid.open({
         value: pickerDate,
         mode: 'date',
+        minimumDate,
         onChange: handleNativeChange,
       });
       return;
@@ -77,13 +82,13 @@ export function DatePickerField({ value, onChange }: DatePickerFieldProps) {
       <Pressable onPress={openPicker} style={styles.trigger}>
         <View style={styles.copy}>
           <Text style={[styles.valueText, !hasValue ? styles.placeholderText : null]}>
-            {hasValue ? formatDisplayDate(value) : 'Select a date'}
+            {hasValue ? localDay(pickerDate, language) : t("Select a date", "ရက်စွဲရွေးရန်")}
           </Text>
           <Text style={styles.supportingText}>
-            {hasValue ? value : 'Open the device calendar picker'}
+            {hasValue ? value : t("Open the device calendar picker", "ပြက္ခဒိန်ဖွင့်ရန်")}
           </Text>
         </View>
-        <Text style={styles.actionText}>{showInlinePicker ? 'Hide' : 'Pick'}</Text>
+        <Text style={styles.actionText}>{showInlinePicker ? t("Hide", "ပိတ်ရန်") : t("Pick", "ရွေးရန်")}</Text>
       </Pressable>
 
       {Platform.OS === 'ios' && showInlinePicker ? (
@@ -91,6 +96,7 @@ export function DatePickerField({ value, onChange }: DatePickerFieldProps) {
           <DateTimePicker
             value={pickerDate}
             mode="date"
+            minimumDate={minimumDate}
             display="spinner"
             onChange={handleNativeChange}
             themeVariant={resolvedColorScheme}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+<defs><linearGradient id="wrap" x2="1" y2=".4"><stop stop-color="#ff8b68"/><stop offset="1" stop-color="#e13953"/></linearGradient></defs>
+<ellipse cx="118" cy="145" rx="78" ry="8" fill="#efcb8c"/>
+<g transform="rotate(-7 120 100)">
+<rect x="66" y="66" width="108" height="77" rx="7" fill="url(#wrap)"/>
+<path d="M66 75h108v13L66 81z" fill="#bf2745"/>
+<path d="M108 72h24v71h-24z" fill="#0c827c"/>
+<rect x="57" y="48" width="126" height="29" rx="6" fill="#ff7659"/>
+<path d="M106 48h28v29h-28z" fill="#20a29c"/>
+<path fill="none" stroke="#13817c" stroke-width="11" d="M119 46C83-31 36 40 119 46 180-32 209 49 119 46"/>
+<path fill="none" stroke="#54c4ad" stroke-width="5" d="M119 46Q82 11 78 45M119 46q45-33 49-6"/>
+<rect x="109" y="35" width="24" height="20" rx="7" fill="#0e6966"/>
+<path d="M138 85l18 7 5 20-24 8-6-21z" fill="#fff5da"/>
+<path d="M146 107c-17-5-6-14-2-8 7-9 13 1 2 8" fill="#e83956"/>
+</g>
+<path d="M38 66l4 10 11 3-11 4-4 10-3-10-11-4 11-3zM192 12l4 10 11 3-11 4-4 10-3-10-11-4 11-3z" fill="#ff9947"/>
+<path stroke="#14877e" stroke-width="5" stroke-linecap="round" d="M32 42l10 4m153 39 10-6m-5 36 9 5"/>
+<g fill="#fc5e72"><circle cx="39" cy="115" r="4"/><circle cx="208" cy="55" r="4"/><circle cx="56" cy="23" r="3"/></g>
+</svg>

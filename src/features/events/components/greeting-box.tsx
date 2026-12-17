@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/provider';
 import { useEffect, useState } from 'react';
 
 import {
@@ -15,9 +16,7 @@ import { radius, spacing, type ThemeColors } from '../../../theme/tokens';
 
 type GreetingBoxProps = {
   title: string;
-  description: string;
   message: string;
-  eyebrow?: string;
 };
 
 type ClipboardNavigator = {
@@ -28,11 +27,10 @@ type ClipboardNavigator = {
 
 export function GreetingBox({
   title,
-  description,
   message,
-  eyebrow = 'Offline Greeting',
 }: GreetingBoxProps) {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const styles = createStyles(colors);
   const [copied, setCopied] = useState(false);
 
@@ -62,31 +60,21 @@ export function GreetingBox({
 
       setCopied(true);
     } catch {
-      Alert.alert('Copy unavailable', 'The greeting could not be copied on this device.');
+      Alert.alert(t('Copy unavailable', 'ကူးယူ၍ မရပါ'), t('Could not copy the greeting.', 'ဆုတောင်းစာကို ကူးယူ၍ မရပါ။'));
     }
   }
 
   return (
     <View style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>{eyebrow}</Text>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.description}>{description}</Text>
-        </View>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>Offline</Text>
-        </View>
-      </View>
-
+      <Text style={styles.title}>{title}</Text>
       <View style={styles.messageCard}>
         <Text style={styles.messageText}>{message}</Text>
       </View>
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>Built from local templates and saved event data only.</Text>
+        <Text style={styles.footerText}>{t('Made offline', 'ဖုန်းထဲမှာ ဖန်တီးထားသည်')}</Text>
         <Pressable onPress={handleCopy} style={styles.copyButton}>
-          <Text style={styles.copyButtonText}>{copied ? 'Copied' : 'Copy'}</Text>
+          <Text style={styles.copyButtonText}>{copied ? t('Copied', 'ကူးပြီးပါပြီ') : t('Copy', 'ကူးယူရန်')}</Text>
         </Pressable>
       </View>
     </View>
@@ -103,43 +91,10 @@ function createStyles(colors: ThemeColors) {
       gap: spacing.md,
       padding: spacing.lg,
     },
-    header: {
-      alignItems: 'flex-start',
-      flexDirection: 'row',
-      gap: spacing.md,
-      justifyContent: 'space-between',
-    },
-    headerCopy: {
-      flex: 1,
-      gap: spacing.xs,
-    },
-    eyebrow: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      letterSpacing: 0.8,
-      textTransform: 'uppercase',
-    },
     title: {
       color: colors.textPrimary,
       fontSize: 20,
       fontWeight: '800',
-    },
-    description: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    badge: {
-      backgroundColor: colors.accentSoft,
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    badgeText: {
-      color: colors.textPrimary,
-      fontSize: 12,
-      fontWeight: '700',
     },
     messageCard: {
       backgroundColor: colors.background,

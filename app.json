@@ -3,7 +3,7 @@
     "name": "Loki - Daty",
     "slug": "loki-daty",
     "scheme": "lokidaty",
-    "version": "1.0.0",
+    "version": "2.1.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -16,6 +16,8 @@
       "supportsTablet": true
     },
     "android": {
+      "versionCode": 5,
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"],
       "adaptiveIcon": {
         "backgroundColor": "#FFF1C8",
         "foregroundImage": "./assets/icon.png"
@@ -40,6 +42,20 @@
       "expo-localization",
       "expo-notifications",
       "expo-sharing",
+      ["expo-media-library", {
+        "granularPermissions": [],
+        "photosPermission": false,
+        "savePhotosPermission": "Allow Loki - Daty to save your countdown card to Photos."
+      }],
+      ["expo-image-picker", { "cameraPermission": false, "microphonePermission": false }],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
       "@react-native-community/datetimepicker",
       "expo-font"
     ],

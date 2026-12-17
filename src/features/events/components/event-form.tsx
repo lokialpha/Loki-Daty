@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/provider';
 import { useEffect, useState } from 'react';
 import {
   Controller,
@@ -42,6 +43,7 @@ export function EventForm({
   onSubmit,
 }: EventFormProps) {
   const { colors } = useTheme();
+  const { t, language } = useLanguage();
   const styles = createStyles(colors);
   const {
     control,
@@ -101,7 +103,7 @@ export function EventForm({
     clearErrors();
     setFormError(null);
 
-    const parsed = validateEventFormValues(values);
+    const parsed = validateEventFormValues(values, language);
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         const path = issue.path.join('.');
@@ -118,6 +120,7 @@ export function EventForm({
     const parsedReminderPresets = parsed.data.remindersEnabled
       ? parseReminderPresetDrafts(parsed.data.reminderPresets, {
           requireAtLeastOne: true,
+          language,
         })
       : { success: true as const, value: [] };
 
@@ -139,7 +142,7 @@ export function EventForm({
         reminderPresets: parsedReminderPresets.value,
       });
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to save this event.');
+      setFormError(error instanceof Error ? error.message : t("Unable to save this event.", "မှတ်တမ်းမသိမ်းနိုင်ပါ။"));
     }
   }
 
@@ -152,10 +155,10 @@ export function EventForm({
           <FormField
             autoCapitalize="words"
             error={errors.title?.message}
-            label="Title"
+            label={t("Title", "အမည်")}
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder="Alex"
+            placeholder={t("Alex", "အောင်အောင်")}
             returnKeyType="next"
             value={value}
           />
@@ -169,11 +172,11 @@ export function EventForm({
           <FormField
             autoCapitalize="words"
             error={errors.relation?.message}
-            hint="Optional. Example: Mom, partner, best friend."
-            label="Relation"
+            hint={t("Optional, e.g. parent or friend.", "မဖြည့်လည်းရပါတယ်။ ဥပမာ မေမေ၊ သူငယ်ချင်း။")}
+            label={t("Relation", "တော်စပ်ပုံ")}
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder="Mom"
+            placeholder={t("Mom", "မေမေ")}
             returnKeyType="next"
             value={value}
           />
@@ -184,7 +187,7 @@ export function EventForm({
         control={control}
         name="type"
         render={({ field: { value, onChange } }) => (
-          <FormField error={errors.type?.message} label="Event type">
+          <FormField error={errors.type?.message} label={t("Event type", "အမျိုးအစား")}>
             <EventTypeField value={value} onChange={onChange} />
           </FormField>
         )}
@@ -198,10 +201,10 @@ export function EventForm({
             error={errors.anchorDate?.message}
             hint={
               Platform.OS === 'web'
-                ? 'Use YYYY-MM-DD'
-                : 'Use the native date picker for this device.'
+                ? t("Use YYYY-MM-DD", "YYYY-MM-DD ပုံစံသုံးပါ")
+                : t("Choose the original date.", "မူလရက်စွဲကို ရွေးပါ။")
             }
-            label="Anchor date"
+            label={t("Start date", "စတင်ရက်")}
           >
             {Platform.OS === 'web' ? (
               <TextInput
@@ -228,12 +231,12 @@ export function EventForm({
         render={({ field: { value, onChange, onBlur } }) => (
           <FormField
             error={errors.notes?.message}
-            label="Notes"
+            label={t("Notes", "မှတ်စု")}
             multiline
             numberOfLines={4}
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder="Optional note"
+            placeholder={t("Optional note", "မှတ်စု ရေးနိုင်ပါတယ်")}
             style={styles.notesInput}
             textAlignVertical="top"
             value={value}
@@ -249,11 +252,9 @@ export function EventForm({
             <View style={styles.reminderCard}>
               <View style={styles.reminderRow}>
                 <View style={styles.reminderText}>
-                  <Text style={styles.reminderTitle}>Repeat monthly on this day</Text>
+                  <Text style={styles.reminderTitle}>{t("Repeat monthly on this day", "ဒီရက်တိုင်း လစဉ်ထပ်လုပ်ရန်")}</Text>
                   <Text style={styles.reminderDescription}>
-                    Use this for month anniversaries like 1 month, 2 months, and 3
-                    months. If a month does not have this day, Loki uses the last day of
-                    that month.
+                    {t('Shorter months use their last day.', 'သတ်မှတ်ရက် မရှိသောလတွင် လကုန်ရက်ကို သုံးပါမယ်။')}
                   </Text>
                   {errors.repeatMonthly?.message ? (
                     <Text style={styles.inlineError}>{errors.repeatMonthly.message}</Text>
@@ -278,10 +279,9 @@ export function EventForm({
           <View style={styles.reminderCard}>
             <View style={styles.reminderRow}>
               <View style={styles.reminderText}>
-                <Text style={styles.reminderTitle}>Enable reminders</Text>
+                <Text style={styles.reminderTitle}>{t("Enable reminders", "သတိပေးချက် ဖွင့်ရန်")}</Text>
                 <Text style={styles.reminderDescription}>
-                  Customize local one-off notifications for the next{' '}
-                  {repeatMonthly ? 'monthly' : 'yearly'} occurrence.
+                  {t('Choose when to be reminded.', 'သတိပေးစေချင်တဲ့အချိန် ရွေးပါ။')}
                 </Text>
                 {errors.reminderPresets?.message ? (
                   <Text style={styles.inlineError}>{errors.reminderPresets.message}</Text>
@@ -303,7 +303,7 @@ export function EventForm({
                   return (
                     <View key={field.id} style={styles.editorCard}>
                       <View style={styles.editorHeader}>
-                        <Text style={styles.editorTitle}>Reminder {index + 1}</Text>
+                        <Text style={styles.editorTitle}>{t('Reminder', 'သတိပေးချိန်')} {index + 1}</Text>
                         <Pressable
                           disabled={!canRemove}
                           onPress={() => {
@@ -317,7 +317,7 @@ export function EventForm({
                               !canRemove ? styles.actionButtonTextDisabled : null,
                             ]}
                           >
-                            Remove
+                            {t("Remove", "ဖယ်ရန်")}
                           </Text>
                         </Pressable>
                       </View>
@@ -330,7 +330,7 @@ export function EventForm({
                             render={({ field: { value, onChange } }) => (
                               <FormField
                                 error={errors.reminderPresets?.[index]?.daysBefore?.message}
-                                label="Days before"
+                                label={t("Days before", "ကြိုတင်ရက်")}
                               >
                                 <ReminderDaysPickerField
                                   onChange={onChange}
@@ -348,7 +348,7 @@ export function EventForm({
                             render={({ field: { value, onChange } }) => (
                               <FormField
                                 error={errors.reminderPresets?.[index]?.timeLocal?.message}
-                                label="Time"
+                                label={t("Time", "အချိန်")}
                               >
                                 <ReminderTimePickerField
                                   onChange={onChange}
@@ -367,13 +367,12 @@ export function EventForm({
                   onPress={addReminderPreset}
                   style={styles.secondaryButton}
                 >
-                  <Text style={styles.secondaryButtonText}>Add Reminder</Text>
+                  <Text style={styles.secondaryButtonText}>{t("Add Reminder", "သတိပေးချိန်ထည့်ရန်")}</Text>
                 </Pressable>
               </View>
             ) : (
               <Text style={styles.presetText}>
-                Reminders are off. Turn this on when you want custom reminder times for
-                this event.
+                {t('Reminders are off.', 'သတိပေးချက် ပိတ်ထားသည်။')}
               </Text>
             )}
           </View>
@@ -387,13 +386,12 @@ export function EventForm({
         onPress={handleSubmit(submit)}
         style={[styles.submitButton, submitting ? styles.submitButtonDisabled : null]}
       >
-        <Text style={styles.submitText}>{submitting ? 'Saving...' : submitLabel}</Text>
+        <Text style={styles.submitText}>{submitting ? t("Saving...", "သိမ်းနေသည်…") : submitLabel}</Text>
       </Pressable>
 
       {!remindersEnabled ? (
         <Text style={styles.footerNote}>
-          Reminders can stay off until the event is saved. You can enable and customize
-          them later during edit.
+          {t('You can add reminders later.', 'သတိပေးချိန်ကို နောက်မှ ထည့်နိုင်ပါတယ်။')}
         </Text>
       ) : null}
     </View>
@@ -471,10 +469,12 @@ function createStyles(colors: ThemeColors) {
     },
     editorRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     editorField: {
-      flex: 1,
+      flexGrow: 1,
+      flexBasis: 145,
     },
     secondaryButton: {
       alignItems: 'center',

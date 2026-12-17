@@ -1,3 +1,4 @@
+import type { Language } from '../../../i18n/format';
 import type {
   EventComputedValues,
   EventRecord,
@@ -122,7 +123,8 @@ export function replaceTemplateVariables(template: string, variables: GreetingVa
 }
 
 export function createOfflineGreetingDraft(
-  source: GreetingSource | null | undefined
+  source: GreetingSource | null | undefined,
+  language: Language = 'en'
 ): OfflineGreetingDraft {
   if (!source) {
     const template = pickTemplate(NO_EVENT_TEMPLATES, 'no-event');
@@ -136,6 +138,14 @@ export function createOfflineGreetingDraft(
   }
 
   const subjectLabel = deriveSubjectLabel(source.title, source.type);
+  if (language === 'my') {
+    const wish = source.type === 'birthday'
+      ? 'ပျော်ရွှင်စရာ မွေးနေ့လေး ဖြစ်ပါစေ။ လိုရာဆန္ဒတွေ ပြည့်ဝပါစေ။'
+      : source.type === 'anniversary'
+        ? 'ပျော်ရွှင်စရာ အမှတ်တရနေ့လေး ဖြစ်ပါစေ။ ချစ်ခြင်းမေတ္တာတွေနဲ့ အမြဲပြည့်စုံပါစေ။'
+        : 'ဒီနေ့မှာ အရာရာ အဆင်ပြေချောမွေ့ပါစေ။';
+    return { message: `${subjectLabel} ရေ၊ ${wish}`, subjectLabel, templateId: source.type + '-my', usesFallback: false };
+  }
   const variables = buildGreetingVariables(source, subjectLabel);
   const templateGroups =
     source.type === 'birthday'

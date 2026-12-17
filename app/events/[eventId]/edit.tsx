@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../src/i18n/provider';
 import { useCallback, useState } from 'react';
 
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -24,13 +25,11 @@ import {
   clearStoredProfileImage,
   pickAndStoreProfileImageAsync,
 } from '../../../src/features/events/lib/media';
-import { useTheme } from '../../../src/theme/provider';
-import { spacing, type ThemeColors } from '../../../src/theme/tokens';
+import { spacing } from '../../../src/theme/tokens';
 
 export default function EditEventScreen() {
   const db = useSQLiteContext();
-  const { colors } = useTheme();
-  const styles = createStyles(colors);
+  const { t } = useLanguage();
   const { eventId } = useLocalSearchParams<{ eventId?: string | string[] }>();
   const resolvedEventId = Array.isArray(eventId) ? eventId[0] : eventId;
   const [initialValues, setInitialValues] = useState<EventFormValues>(getDefaultEventFormValues());
@@ -105,7 +104,7 @@ export default function EditEventScreen() {
       }
     } catch (error) {
       console.error(error);
-      Alert.alert('Unable to update photo', 'Try picking a different image file.');
+      Alert.alert(t("Unable to update photo", "ပုံတင်မရပါ"), t("Try picking a different image file.", "တခြားပုံတစ်ပုံ ရွေးကြည့်ပါ။"));
     } finally {
       setMediaAction(null);
     }
@@ -127,7 +126,7 @@ export default function EditEventScreen() {
       }
     } catch (error) {
       console.error(error);
-      Alert.alert('Unable to remove photo', 'The saved image could not be cleared.');
+      Alert.alert(t("Unable to remove photo", "ပုံဖျက်မရပါ"), t("The saved image could not be cleared.", "သိမ်းထားတဲ့ပုံကို မဖျက်နိုင်ပါ။"));
     } finally {
       setMediaAction(null);
     }
@@ -147,8 +146,8 @@ export default function EditEventScreen() {
 
       if (values.remindersEnabled && result.permissionStatus !== 'granted') {
         Alert.alert(
-          'Reminders not scheduled',
-          'The event was updated, but notification permission was not granted. The saved reminder presets remain in the database.'
+          t("Reminders not scheduled", "သတိပေးချိန် မစီစဉ်နိုင်ပါ"),
+          t("The event was updated, but notification permission was not granted. The saved reminder presets remain in the database.", "ပြင်ဆင်ပြီးပါပြီ။ သတိပေးချိန်တွေ သိမ်းထားပါတယ်။ အသိပေးခွင့် ဖွင့်ပေးပါ။")
         );
       }
       router.replace(`/events/${result.eventId}`);
@@ -159,11 +158,11 @@ export default function EditEventScreen() {
 
   if (!resolvedEventId) {
     return (
-      <Page title="Edit Event" subtitle="This event route is missing its identifier.">
+      <Page title={t("Edit Event", "မှတ်တမ်းပြင်ရန်")} subtitle={t("Missing event link.", "မှတ်တမ်းလင့်ခ် မပြည့်စုံပါ။")}>
         <SectionCard
-          eyebrow="Missing"
-          title="Event id is required"
-          description="Open this screen from an existing event detail route."
+          eyebrow={t("Missing", "မရှိပါ")}
+          title={t("Event id is required", "မှတ်တမ်းကို ရွေးပါ")}
+          description={t("Choose a date from Events.", "မှတ်တမ်းထဲက ရက်တစ်ရက် ရွေးပါ။")}
         />
       </Page>
     );
@@ -171,11 +170,11 @@ export default function EditEventScreen() {
 
   if (!loading && missing) {
     return (
-      <Page title="Edit Event" subtitle="The requested event could not be found.">
+      <Page title={t("Edit Event", "မှတ်တမ်းပြင်ရန်")} subtitle={t("The requested event could not be found.", "မှတ်တမ်းရှာမတွေ့ပါ။")}>
         <SectionCard
-          eyebrow="Missing"
-          title="Event not found"
-          description="This record may have been deleted before you opened the edit flow."
+          eyebrow={t("Missing", "မရှိပါ")}
+          title={t("Event not found", "မှတ်တမ်းမရှိပါ")}
+          description={t("This record may have been deleted before you opened the edit flow.", "ဒီမှတ်တမ်းကို ဖျက်ပြီးသား ဖြစ်နိုင်ပါတယ်။")}
         />
       </Page>
     );
@@ -185,21 +184,21 @@ export default function EditEventScreen() {
 
   return (
     <Page
-      title="Edit Event"
-      subtitle="Update the saved record and resync local reminders if needed."
+      title={t("Edit Event", "မှတ်တမ်းပြင်ရန်")}
+      subtitle={t("Edit this date and its reminders.", "ရက်စွဲနဲ့ သတိပေးချိန်တွေ ပြင်နိုင်ပါတယ်။")}
     >
       {loading ? (
         <SectionCard
-          eyebrow="Loading"
-          title="Loading saved event"
-          description="The saved values are being read from SQLite."
+          eyebrow={t("Loading", "ဖွင့်နေသည်")}
+          title={t("Loading saved event", "မှတ်တမ်းဖွင့်နေသည်")}
+          description={t("Loading details.", "အသေးစိတ်ကို ဖွင့်နေပါတယ်။")}
         />
       ) : (
         <View style={styles.content}>
           <EventProfilePhotoSection
             actionBusy={actionBusy}
             imageUri={profileImageUri}
-            label={initialValues.title || 'Event'}
+            label={initialValues.title || t("Event", "မှတ်တမ်း")}
             mediaAction={mediaAction}
             onPick={() => {
               void handlePickProfileImage();
@@ -212,7 +211,7 @@ export default function EditEventScreen() {
           <EventForm
             initialValues={initialValues}
             onSubmit={handleSubmit}
-            submitLabel="Update Event"
+            submitLabel={t("Update Event", "ပြင်ဆင်ချက်သိမ်းမည်")}
             submitting={actionBusy}
           />
         </View>
@@ -221,10 +220,6 @@ export default function EditEventScreen() {
   );
 }
 
-function createStyles(colors: ThemeColors) {
-  return StyleSheet.create({
-    content: {
-      gap: spacing.lg,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  content: { gap: spacing.lg },
+});

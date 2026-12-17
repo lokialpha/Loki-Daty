@@ -1,319 +1,84 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatDisplayDate } from '../../../lib/dates/date-only';
+import { countdown, eventLabel, localDay } from '../../../i18n/format';
+import { useLanguage } from '../../../i18n/provider';
+import { localDateFromDateOnly } from '../../../lib/dates/date-only';
 import { useTheme } from '../../../theme/provider';
-import { radius, spacing, type ThemeColors } from '../../../theme/tokens';
-import type { EventListItem, EventType } from '../domain/types';
+import type { EventListItem } from '../domain/types';
+import { EventAvatar } from './event-avatar';
+import { EventSymbol } from './event-symbol';
 
-export type SpotlightStat = {
-  label: string;
-  value: string;
-};
-
-type NextEventSpotlightCardProps = {
-  item: EventListItem | null;
-  loading: boolean;
-  stats: SpotlightStat[];
-  onAddEvent: () => void;
-  onSeeAll: () => void;
-  onViewDetails: () => void;
-};
-
-export function NextEventSpotlightCard({
-  item,
-  loading,
-  stats,
-  onAddEvent,
-  onSeeAll,
-  onViewDetails,
-}: NextEventSpotlightCardProps) {
+export function NextEventSpotlightCard({ item, onPress }: { item?: EventListItem; onPress: () => void }) {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
-
-  const primaryActionLabel = item ? 'View Details' : 'Add Event';
-  const primaryAction = item ? onViewDetails : onAddEvent;
+  const { t, language } = useLanguage();
+  const type = item?.type ?? 'custom';
+  const accent = colors[`${type}Soft`];
+  const occurrence = item ? localDateFromDateOnly(item.computed.nextOccurrenceDate) : null;
+  const days = item?.computed.daysUntil ?? 0;
 
   return (
-    <View style={styles.card}>
-      <View style={[styles.glow, styles.glowWarm]} />
-      <View style={[styles.glow, styles.glowAccent]} />
-
-      <Text style={styles.eyebrow}>Next Up</Text>
-
-      {loading ? (
-        <View style={styles.content}>
-          <Text style={styles.title}>Loading your next event</Text>
-          <Text style={styles.countdown}>One moment</Text>
-          <Text style={styles.supportingText}>
-            Pulling your soonest saved date and reminder details from this device.
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={item ? item.title + ', ' + countdown(days, language) : t('Add your first date', 'ပထမဆုံးရက်ကို မှတ်ထားမယ်')}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.hero, { opacity: pressed ? 0.86 : 1 },
+      ]}>
+      <View pointerEvents="none" style={styles.rings} importantForAccessibility="no-hide-descendants">
+        <View style={[styles.ring, styles.outerRing]} />
+        <View style={[styles.ring, styles.innerRing]} />
+        <View style={styles.orbitDot} />
+      </View>
+      <View style={styles.topRow}>
+        {item ? (
+          <Text style={[styles.category, { backgroundColor: accent, color: colors[type] }]}>
+            {eventLabel(type, language)}
+          </Text>
+        ) : <EventSymbol type="custom" size={44} />}
+        <Ionicons name="arrow-up-outline" color="#DDF397" size={25} style={styles.arrow} />
+      </View>
+      <View style={styles.mainRow}>
+        <View style={styles.copy}>
+          {!!item && <Text style={styles.eyebrow}>{t('Up next', 'အနီးဆုံးရက်')}</Text>}
+          <Text style={styles.title} numberOfLines={2}>
+            {item?.title ?? t('Make time for what matters', 'အမှတ်တရရက်တွေကို မှတ်ထားမယ်')}
+          </Text>
+          <Text style={styles.date}>
+            {occurrence
+              ? localDay(occurrence, language)
+              : t('Add your first date', 'ပထမဆုံးရက် ထည့်ရန်')}
           </Text>
         </View>
-      ) : item ? (
-        <View style={styles.content}>
-          <View style={styles.titleBlock}>
-            <Text numberOfLines={2} style={styles.title}>
-              {item.title}
-            </Text>
-            <Text style={styles.countdown}>{formatSpotlightCountdown(item.computed.daysUntil)}</Text>
+        {!!item && (item.profileImageUri ? (
+          <EventAvatar imageUri={item.profileImageUri} label={item.title} size={62} />
+        ) : (
+          <View style={styles.countdown}>
+            <Text style={styles.number}>{days}</Text>
+            <Text style={styles.unit}>{t('days', 'ရက်')}</Text>
           </View>
-
-          <View style={styles.metaRow}>
-            <View
-              style={[
-                styles.typeBadge,
-                { backgroundColor: getTypeBackgroundColor(item.type, colors) },
-              ]}
-            >
-              <Text style={styles.typeBadgeText}>{formatEventType(item.type)}</Text>
-            </View>
-            <Text style={styles.metaText}>
-              {formatDisplayDate(item.computed.nextOccurrenceDate)}
-            </Text>
-          </View>
-
-          <Text style={styles.supportingText}>{formatReminderInfo(item)}</Text>
-
-          <View style={styles.statRow}>
-            {stats.map((stat) => (
-              <View key={stat.label} style={styles.statChip}>
-                <Text style={styles.statValue}>{stat.value}</Text>
-                <Text style={styles.statLabel}>{stat.label}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.actionsRow}>
-            <Pressable onPress={primaryAction} style={styles.primaryAction}>
-              <Text style={styles.primaryActionText}>{primaryActionLabel}</Text>
-            </Pressable>
-            <Pressable onPress={onSeeAll} style={styles.secondaryAction}>
-              <Text style={styles.secondaryActionText}>See All</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.content}>
-          <View style={styles.titleBlock}>
-            <Text style={styles.title}>No upcoming events yet</Text>
-            <Text style={styles.countdown}>Start with one important date</Text>
-          </View>
-
-          <Text style={styles.supportingText}>
-            Add a birthday, anniversary, or custom event and this spotlight will keep the next
-            one easy to scan.
-          </Text>
-
-          <View style={styles.statRow}>
-            {stats.map((stat) => (
-              <View key={stat.label} style={styles.statChip}>
-                <Text style={styles.statValue}>{stat.value}</Text>
-                <Text style={styles.statLabel}>{stat.label}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.actionsRow}>
-            <Pressable onPress={primaryAction} style={styles.primaryAction}>
-              <Text style={styles.primaryActionText}>{primaryActionLabel}</Text>
-            </Pressable>
-            <Pressable onPress={onSeeAll} style={styles.secondaryAction}>
-              <Text style={styles.secondaryActionText}>See All</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-    </View>
+        ))}
+      </View>
+    </Pressable>
   );
 }
 
-function formatSpotlightCountdown(daysUntil: number) {
-  if (daysUntil === 0) {
-    return 'Today';
-  }
-
-  if (daysUntil === 1) {
-    return 'Tomorrow';
-  }
-
-  return `${daysUntil} days left`;
-}
-
-function formatEventType(type: EventType) {
-  if (type === 'birthday') {
-    return 'Birthday';
-  }
-
-  if (type === 'anniversary') {
-    return 'Anniversary';
-  }
-
-  return 'Custom';
-}
-
-function formatReminderInfo(item: EventListItem) {
-  if (!item.remindersEnabled || item.reminderCount === 0) {
-    return 'No reminders set';
-  }
-
-  return `${item.reminderCount} reminder${item.reminderCount === 1 ? '' : 's'} set`;
-}
-
-function getTypeBackgroundColor(type: EventType, colors: ThemeColors) {
-  if (type === 'birthday') {
-    return colors.birthdaySoft;
-  }
-
-  if (type === 'anniversary') {
-    return colors.anniversarySoft;
-  }
-
-  return colors.customSoft;
-}
-
-function createStyles(colors: ThemeColors) {
-  return StyleSheet.create({
-    card: {
-      backgroundColor: colors.surfaceAlt,
-      borderColor: colors.border,
-      borderRadius: radius.xl,
-      borderWidth: 1,
-      marginBottom: spacing.md,
-      overflow: 'hidden',
-      padding: spacing.lg,
-      position: 'relative',
-    },
-    glow: {
-      borderRadius: 999,
-      position: 'absolute',
-    },
-    glowWarm: {
-      backgroundColor: colors.celebrateGold,
-      height: 168,
-      opacity: 0.24,
-      right: -36,
-      top: -52,
-      width: 168,
-    },
-    glowAccent: {
-      backgroundColor: colors.accentSoft,
-      bottom: -34,
-      height: 110,
-      left: -20,
-      opacity: 0.75,
-      width: 110,
-    },
-    eyebrow: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '800',
-      letterSpacing: 1.2,
-      textTransform: 'uppercase',
-    },
-    content: {
-      gap: spacing.md,
-      marginTop: spacing.sm,
-    },
-    titleBlock: {
-      gap: spacing.xs,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 31,
-      fontWeight: '800',
-      letterSpacing: -0.4,
-      lineHeight: 36,
-    },
-    countdown: {
-      color: colors.accent,
-      fontSize: 26,
-      fontWeight: '800',
-      lineHeight: 30,
-    },
-    metaRow: {
-      alignItems: 'center',
-      columnGap: spacing.sm,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      rowGap: spacing.xs,
-    },
-    typeBadge: {
-      borderRadius: 999,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    typeBadgeText: {
-      color: colors.textPrimary,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    metaText: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      fontWeight: '600',
-      lineHeight: 20,
-    },
-    supportingText: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    statRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    statChip: {
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: 999,
-      borderWidth: 1,
-      columnGap: spacing.xs,
-      flexDirection: 'row',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    statValue: {
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontWeight: '800',
-    },
-    statLabel: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    actionsRow: {
-      alignItems: 'center',
-      columnGap: spacing.sm,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      marginTop: spacing.xs,
-      rowGap: spacing.xs,
-    },
-    primaryAction: {
-      alignItems: 'center',
-      backgroundColor: colors.accent,
-      borderRadius: 999,
-      justifyContent: 'center',
-      minHeight: 48,
-      minWidth: 160,
-      paddingHorizontal: spacing.lg,
-    },
-    primaryActionText: {
-      color: colors.accentText,
-      fontSize: 15,
-      fontWeight: '800',
-    },
-    secondaryAction: {
-      justifyContent: 'center',
-      minHeight: 44,
-      paddingHorizontal: spacing.xs,
-    },
-    secondaryActionText: {
-      color: colors.accent,
-      fontSize: 14,
-      fontWeight: '700',
-    },
-  });
-}
+const styles = StyleSheet.create({
+  hero: { minHeight: 186, backgroundColor: '#142E25', borderRadius: 34, padding: 21, gap: 18, overflow: 'hidden' },
+  rings: { position: 'absolute', width: 246, height: 246, right: -74, top: -42 },
+  ring: { position: 'absolute', borderColor: '#587461', borderWidth: StyleSheet.hairlineWidth },
+  outerRing: { width: 246, height: 246, borderRadius: 123 },
+  innerRing: { width: 194, height: 194, borderRadius: 97, left: 26, top: 26 },
+  orbitDot: { position: 'absolute', top: 84, left: 15, width: 9, height: 9, borderRadius: 5, backgroundColor: '#DDF397' },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  mainRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  copy: { flex: 1, gap: 5 },
+  eyebrow: { color: '#B8D2BF', fontSize: 13, fontWeight: '600' },
+  category: { borderRadius: 18, paddingHorizontal: 13, paddingVertical: 6, fontSize: 13, fontWeight: '700' },
+  arrow: { transform: [{ rotate: '45deg' }] },
+  title: { color: '#FFFFFF', fontWeight: '800', fontSize: 29 },
+  date: { color: '#DAE7DB', fontSize: 14, fontWeight: '500' },
+  countdown: { alignItems: 'center', flexShrink: 0, paddingLeft: 2 },
+  number: { color: '#DDF397', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  unit: { color: '#DDF397', fontSize: 13, fontWeight: '600' },
+});

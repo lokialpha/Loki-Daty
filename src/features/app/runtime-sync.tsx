@@ -16,7 +16,10 @@ import type {
 } from 'expo-notifications/build/Notifications.types';
 
 import { isReleasedSQLiteHandleError } from '../../db/errors';
+import { opensCelebrationCard } from '../../lib/notifications/reminder-destination';
+import { parseCapsuleNotification, syncCapsuleNotifications } from '../capsules/notifications';
 import {
+  getEventDetail,
   repairReminderSchedules,
   refreshNotificationPermissionStatus,
 } from '../events/data/service';
@@ -30,6 +33,12 @@ import {
 } from '../../lib/notifications/service';
 
 let runtimeSyncPromise: Promise<void> | null = null;
+const syncListeners = new Set<() => void>();
+
+export function subscribeRuntimeSync(listener: () => void) {
+  syncListeners.add(listener);
+  return () => { syncListeners.delete(listener); };
+}
 
 function runRuntimeSync(db: ReturnType<typeof useSQLiteContext>) {
   if (!runtimeSyncPromise) {
@@ -37,6 +46,8 @@ function runRuntimeSync(db: ReturnType<typeof useSQLiteContext>) {
       await prepareNotificationRuntimeAsync();
       await refreshNotificationPermissionStatus(db);
       await repairReminderSchedules(db);
+      syncListeners.forEach((listener) => listener());
+      await syncCapsuleNotifications(db);
     })().finally(() => {
       runtimeSyncPromise = null;
     });
@@ -98,6 +109,17 @@ export function RuntimeSync() {
   });
 
   const handleNotificationResponse = useEffectEvent(async (response: NotificationResponse) => {
+    const request = response.notification.request;
+    const capsuleId = parseCapsuleNotification(request.content.data);
+    if (capsuleId) {
+      clearLastNotificationResponseSafely();
+      if (!handledResponseIdsRef.current.has(request.identifier)) {
+        handledResponseIdsRef.current.add(request.identifier);
+        router.push({ pathname: '/capsules', params: { capsuleId } });
+      }
+      return;
+    }
+
     const data = parseReminderNotificationData(
       response.notification.request.content.data
     );
@@ -121,7 +143,14 @@ export function RuntimeSync() {
         scheduledAt: data.scheduledAt,
         triggeredAt: new Date().toISOString(),
       });
-      router.push(`/events/${data.eventId}`);
+      const detail = await getEventDetail(db, data.eventId);
+      if (!detail) return;
+
+      const showCard = opensCelebrationCard(data.scheduledAt, detail.computed.nextOccurrenceDate, detail.event.isArchived);
+      router.push({
+        pathname: showCard ? '/events/[eventId]/share' : '/events/[eventId]',
+        params: { eventId: data.eventId },
+      });
     } catch (error) {
       if (!isReleasedSQLiteHandleError(error)) {
         console.error(error);

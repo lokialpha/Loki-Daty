@@ -1,3 +1,4 @@
+import { useLanguage } from '../../src/i18n/provider';
 import { useCallback, useState } from 'react';
 
 import { router, useFocusEffect } from 'expo-router';
@@ -34,6 +35,7 @@ import { radius, spacing, type ThemeColors } from '../../src/theme/tokens';
 export default function ReminderSettingsScreen() {
   const db = useSQLiteContext();
   const { colors } = useTheme();
+  const { t, language } = useLanguage();
   const styles = createStyles(colors);
   const [settings, setSettings] = useState<SettingsRecord | null>(null);
   const [defaultRemindersEnabled, setDefaultRemindersEnabled] = useState(false);
@@ -62,8 +64,8 @@ export default function ReminderSettingsScreen() {
 
           console.error(error);
           Alert.alert(
-            'Unable to load reminder settings',
-            error instanceof Error ? error.message : 'The saved reminder defaults could not be read.'
+            t("Unable to load reminder settings", "သတိပေးချိန်များ ဖွင့်မရပါ"),
+            error instanceof Error ? error.message : t("The saved reminder defaults could not be read.", "သိမ်းထားတဲ့အချိန်တွေကို ဖတ်မရပါ။")
           );
         }
       }
@@ -123,6 +125,7 @@ export default function ReminderSettingsScreen() {
   async function handleSaveReminderDefaults() {
     const parsed = parseReminderPresetDrafts(reminderPresetDrafts, {
       requireAtLeastOne: true,
+      language,
     });
     if (!parsed.success) {
       setFormError(parsed.error);
@@ -141,8 +144,8 @@ export default function ReminderSettingsScreen() {
     } catch (error) {
       console.error(error);
       Alert.alert(
-        'Unable to save reminder settings',
-        error instanceof Error ? error.message : 'The reminder defaults could not be saved.'
+        t("Unable to save reminder settings", "သတိပေးချိန်များ သိမ်းမရပါ"),
+        error instanceof Error ? error.message : t("The reminder defaults could not be saved.", "မူလသတိပေးချိန်တွေကို သိမ်းမရပါ။")
       );
     } finally {
       setSavingDefaults(false);
@@ -151,28 +154,28 @@ export default function ReminderSettingsScreen() {
 
   if (loading || !settings) {
     return (
-      <Page title="Reminder Settings" subtitle="" showHero={false}>
+      <Page title={t("Reminder Settings", "သတိပေးချိန်များ")} subtitle="" showHero={false}>
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.loadingText}>Loading reminder settings...</Text>
+          <Text style={styles.loadingText}>{t("Loading reminder settings...", "ဖွင့်နေသည်…")}</Text>
         </View>
       </Page>
     );
   }
 
   return (
-    <Page title="Reminder Settings" subtitle="" showHero={false}>
+    <Page title={t("Reminder Settings", "သတိပေးချိန်များ")} subtitle="" showHero={false}>
       <View style={styles.content}>
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Default reminders</Text>
+          <Text style={styles.sectionTitle}>{t("Default reminders", "မူလသတိပေးချိန်များ")}</Text>
           <Text style={styles.sectionHint}>
-            New events and reminder-enabled edits use this default schedule.
+            {t("New events start with these times.", "အသစ်ထည့်တဲ့အခါ ဒီအချိန်တွေကို သုံးပါမယ်။")}
           </Text>
           <View style={styles.switchRow}>
             <View style={styles.switchCopy}>
-              <Text style={styles.settingLabel}>Reminders on by default</Text>
+              <Text style={styles.settingLabel}>{t("Reminders on by default", "ပုံမှန်ဖွင့်ထားရန်")}</Text>
               <Text style={styles.settingHint}>
-                Turn this off if you want new events to start without reminders.
+                {t("Turn this off if you want new events to start without reminders.", "ပိတ်ထားရင် အသစ်ထည့်တဲ့အခါ သတိပေးချက်ကို ကိုယ်တိုင်ဖွင့်ရပါမယ်။")}
               </Text>
             </View>
             <Switch
@@ -185,9 +188,9 @@ export default function ReminderSettingsScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preset schedule</Text>
+          <Text style={styles.sectionTitle}>{t("Preset schedule", "အချိန်သတ်မှတ်ရန်")}</Text>
           <Text style={styles.sectionHint}>
-            Edit the reminder times you want to reuse for future events.
+            {t("Edit the reminder times you want to reuse for future events.", "နောက်ထပ်သုံးမယ့် အချိန်တွေ ပြင်နိုင်ပါတယ်။")}
           </Text>
 
           <View style={styles.editorList}>
@@ -197,20 +200,20 @@ export default function ReminderSettingsScreen() {
               return (
                 <View key={`reminder-${index}`} style={styles.editorCard}>
                   <View style={styles.editorHeader}>
-                    <Text style={styles.editorTitle}>Reminder {index + 1}</Text>
+                    <Text style={styles.editorTitle}>{t('Reminder', 'သတိပေးချိန်')} {index + 1}</Text>
                     {canRemove ? (
                       <Pressable
                         onPress={() => {
                           removeReminderDraft(index);
                         }}
                       >
-                        <Text style={styles.removeText}>Remove</Text>
+                        <Text style={styles.removeText}>{t("Remove", "ဖယ်ရန်")}</Text>
                       </Pressable>
                     ) : null}
                   </View>
                   <View style={styles.editorRow}>
                     <View style={styles.editorField}>
-                      <FormField label="Days before">
+                      <FormField label={t("Days before", "ကြိုတင်ရက်")}>
                         <ReminderDaysPickerField
                           onChange={(value) => {
                             updateReminderDraft(index, 'daysBefore', value);
@@ -220,7 +223,7 @@ export default function ReminderSettingsScreen() {
                       </FormField>
                     </View>
                     <View style={styles.editorField}>
-                      <FormField label="Time">
+                      <FormField label={t("Time", "အချိန်")}>
                         <ReminderTimePickerField
                           onChange={(value) => {
                             updateReminderDraft(index, 'timeLocal', value);
@@ -236,7 +239,7 @@ export default function ReminderSettingsScreen() {
           </View>
 
           <Pressable onPress={addReminderDraft} style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>Add Reminder</Text>
+            <Text style={styles.secondaryButtonText}>{t("Add Reminder", "သတိပေးချိန်ထည့်ရန်")}</Text>
           </Pressable>
 
           {formError ? <Text style={styles.formError}>{formError}</Text> : null}
@@ -250,13 +253,13 @@ export default function ReminderSettingsScreen() {
           style={[styles.primaryButton, savingDefaults ? styles.buttonDisabled : null]}
         >
           <Text style={styles.primaryButtonText}>
-            {savingDefaults ? 'Saving Reminder Settings...' : 'Save Reminder Settings'}
+            {savingDefaults ? t("Saving Reminder Settings...", "သိမ်းနေသည်…") : t("Save Reminder Settings", "သတိပေးချိန်များသိမ်းရန်")}
           </Text>
         </Pressable>
 
         <Text style={styles.footerNote}>
-          Use Maintenance on the main Settings screen if you want to apply these defaults
-          to existing reminder-enabled events.
+          {t('Apply these to existing events in Settings under Maintenance.',
+            'လက်ရှိမှတ်တမ်းတွေမှာပါ သုံးဖို့ ဆက်တင်ထဲက ပြုပြင်ထိန်းသိမ်းရေးမှာ ရွေးပါ။')}
         </Text>
       </View>
     </Page>
@@ -334,10 +337,12 @@ function createStyles(colors: ThemeColors) {
     },
     editorRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.sm,
     },
     editorField: {
-      flex: 1,
+      flexGrow: 1,
+      flexBasis: 145,
     },
     secondaryButton: {
       alignItems: 'center',

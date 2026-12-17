@@ -16,13 +16,10 @@ import type {
   PermissionStatus,
   ReminderRecord,
 } from '../../features/events/domain/types';
-import {
-  combineDateAndTime,
-  formatDisplayDate,
-  shiftDateOnly,
-  todayDateOnly,
-} from '../dates/date-only';
-import { getNextOccurrenceDate } from '../dates/event-metrics';
+import { eventLabel, localDay } from '../../i18n/format';
+import { getLanguage } from '../../i18n/provider';
+import { formatDisplayDate, localDateFromDateOnly } from '../dates/date-only';
+import { resolveReminderSchedule } from './schedule';
 
 let notificationHandlerConfigured = false;
 let notificationChannelPrepared = false;
@@ -105,6 +102,22 @@ export async function getNotificationPermissionStatusAsync() {
   }
 }
 
+export async function getPendingRemindersAsync(eventId: string) {
+  try {
+    const pending = await getAllScheduledNotificationsAsync();
+    const result = new Map<string, Date>();
+    for (const entry of pending) {
+      const data = parseReminderNotificationData(entry.content.data);
+      if (data?.eventId !== eventId) continue;
+      const time = new Date(data.scheduledAt);
+      if (time.getTime() > Date.now()) result.set(entry.identifier, time);
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 export async function getScheduledNotificationIdsAsync() {
   try {
     const scheduledNotifications = await getAllScheduledNotificationsAsync();
@@ -151,6 +164,10 @@ export async function cancelReminderNotificationsAsync(reminders: ReminderRecord
 }
 
 function buildNotificationTitle(event: EventRecord) {
+  if (getLanguage() === 'my') {
+    return `${eventLabel(event.type, 'my')} သတိပေးချက်: ${event.title}`;
+  }
+
   if (event.type === 'birthday') {
     return `Birthday reminder: ${event.title}`;
   }
@@ -167,6 +184,12 @@ function buildNotificationBody(
   nextOccurrenceDate: string,
   reminder: ReminderRecord
 ) {
+  if (getLanguage() === 'my') {
+    const date = localDay(localDateFromDateOnly(nextOccurrenceDate), 'my');
+    return reminder.daysBefore === 0
+      ? `${event.title} က ဒီနေ့ (${date}) ပါ။`
+      : `${event.title} အတွက် ${reminder.daysBefore} ရက်လိုပါသေးတယ်။ (${date})`;
+  }
   const dateLabel = formatDisplayDate(nextOccurrenceDate);
 
   if (reminder.daysBefore === 0) {
@@ -174,34 +197,6 @@ function buildNotificationBody(
   }
 
   return `${event.title} is in ${reminder.daysBefore} day${reminder.daysBefore === 1 ? '' : 's'}, on ${dateLabel}.`;
-}
-
-function resolveReminderSchedule(
-  event: EventRecord,
-  reminder: ReminderRecord,
-  leapDayPolicy: 'march_1' | 'feb_28',
-  referenceTime: Date
-) {
-  let occurrenceDate = getNextOccurrenceDate(event, todayDateOnly(), leapDayPolicy);
-  let triggerDate = buildReminderTriggerDate(occurrenceDate, reminder);
-
-  if (triggerDate <= referenceTime) {
-    occurrenceDate = getNextOccurrenceDate(
-      event,
-      shiftDateOnly(occurrenceDate, 1),
-      leapDayPolicy
-    );
-    triggerDate = buildReminderTriggerDate(occurrenceDate, reminder);
-  }
-
-  if (triggerDate <= referenceTime) {
-    return null;
-  }
-
-  return {
-    occurrenceDate,
-    triggerDate,
-  };
 }
 
 function buildReminderNotificationData(
@@ -251,9 +246,6 @@ export function buildScheduledReminderNotificationSnapshots(
     }
 
     const schedule = resolveReminderSchedule(event, reminder, leapDayPolicy, referenceTime);
-    if (!schedule) {
-      return [];
-    }
 
     return [
       {
@@ -279,12 +271,6 @@ export async function scheduleReminderNotificationsAsync(
 
   for (const reminder of reminders) {
     const schedule = resolveReminderSchedule(event, reminder, leapDayPolicy, now);
-
-    if (!schedule) {
-      scheduled.push({ ...reminder, notificationId: null });
-      continue;
-    }
-
     const title = buildNotificationTitle(event);
     const message = buildNotificationBody(event, schedule.occurrenceDate, reminder);
     const scheduledAt = schedule.triggerDate.toISOString();
@@ -314,11 +300,4 @@ export async function scheduleReminderNotificationsAsync(
   }
 
   return scheduled;
-}
-
-function buildReminderTriggerDate(nextOccurrenceDate: string, reminder: ReminderRecord) {
-  return combineDateAndTime(
-    shiftDateOnly(nextOccurrenceDate, reminder.daysBefore * -1),
-    reminder.timeLocal
-  );
 }

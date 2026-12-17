@@ -1,6 +1,6 @@
+import { useLanguage } from '../../../i18n/provider';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SectionCard } from '../../../components/section-card';
 import { useTheme } from '../../../theme/provider';
 import { spacing, type ThemeColors } from '../../../theme/tokens';
 import { EventAvatar } from './event-avatar';
@@ -23,28 +23,12 @@ export function EventProfilePhotoSection({
   onRemove,
 }: EventProfilePhotoSectionProps) {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const styles = createStyles(colors);
 
   return (
-    <SectionCard
-      eyebrow="Profile"
-      title="Profile photo"
-      description="This image appears in front of the event name across the app."
-    >
-      <View style={styles.photoPreviewRow}>
-        <EventAvatar imageUri={imageUri} label={label} size={72} />
-        <View style={styles.photoCopy}>
-          <Text style={styles.photoTitle}>
-            {imageUri ? 'Custom photo saved' : 'Default photo active'}
-          </Text>
-          <Text style={styles.photoDescription}>
-            {imageUri
-              ? 'Upload a new one or remove it to fall back to the default profile image.'
-              : 'Upload a custom photo for this event, or leave the default profile image in place.'}
-          </Text>
-        </View>
-      </View>
-
+    <View style={styles.photoPreviewRow}>
+      <EventAvatar imageUri={imageUri} label={label} size={58} />
       <View style={styles.mediaActionStack}>
         <Pressable
           disabled={actionBusy}
@@ -53,10 +37,10 @@ export function EventProfilePhotoSection({
         >
           <Text style={styles.mediaPrimaryActionText}>
             {mediaAction === 'profile_pick'
-              ? 'Uploading Profile Photo...'
+              ? t("Adding photo…", "ပုံထည့်နေသည်…")
               : imageUri
-                ? 'Upload New Profile Photo'
-                : 'Upload Profile Photo'}
+                ? t("Change photo", "ပုံပြောင်းရန်")
+                : t("Add a photo", "ဓာတ်ပုံထည့်ရန်")}
           </Text>
         </Pressable>
 
@@ -68,13 +52,13 @@ export function EventProfilePhotoSection({
           >
             <Text style={styles.mediaSecondaryActionText}>
               {mediaAction === 'profile_remove'
-                ? 'Removing Profile Photo...'
-                : 'Remove Profile Photo'}
+                ? t("Removing…", "ဖျက်နေသည်…")
+                : t("Remove photo", "ပုံဖျက်ရန်")}
             </Text>
           </Pressable>
         ) : null}
       </View>
-    </SectionCard>
+    </View>
   );
 }
 
@@ -84,35 +68,24 @@ function createStyles(colors: ThemeColors) {
       alignItems: 'center',
       flexDirection: 'row',
       gap: spacing.md,
-      marginBottom: spacing.md,
-    },
-    photoCopy: {
-      flex: 1,
-      gap: spacing.xs,
-    },
-    photoTitle: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontWeight: '700',
-    },
-    photoDescription: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
+      padding: spacing.md,
+      backgroundColor: colors.surface,
+      borderRadius: 22,
     },
     mediaActionStack: {
+      flex: 1,
       gap: spacing.sm,
     },
     mediaPrimaryAction: {
       alignItems: 'center',
-      backgroundColor: colors.accent,
+      backgroundColor: colors.accentSoft,
       borderRadius: 999,
       justifyContent: 'center',
       minHeight: 48,
       paddingHorizontal: spacing.md,
     },
     mediaPrimaryActionText: {
-      color: colors.accentText,
+      color: colors.accent,
       fontSize: 15,
       fontWeight: '700',
     },

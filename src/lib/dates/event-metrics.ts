@@ -115,16 +115,21 @@ export function formatDurationBreakdown(duration: DurationBreakdown) {
 export function formatDurationBreakdownByMode(
   anchorDate: string,
   mode: DurationCountMode,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  language: 'en' | 'my' = 'en'
 ) {
   const duration = getDurationBreakdownFromAnchor(anchorDate, referenceDate);
 
   if (mode === 'yearly') {
+    if (language === 'my') {
+      return `${duration.years} နှစ်၊ ${duration.months} လ၊ ${duration.days} ရက်၊ ${duration.hours} နာရီ`;
+    }
     return formatDurationBreakdown(duration);
   }
 
   if (mode === 'monthly') {
     const totalMonths = duration.years * 12 + duration.months;
+    if (language === 'my') return `${totalMonths} လ၊ ${duration.days} ရက်၊ ${duration.hours} နာရီ`;
     return `${totalMonths} month${totalMonths === 1 ? '' : 's'}, ${duration.days} day${duration.days === 1 ? '' : 's'}, ${duration.hours} hour${duration.hours === 1 ? '' : 's'}`;
   }
 
@@ -134,6 +139,7 @@ export function formatDurationBreakdownByMode(
   const totalHours = Math.max(0, differenceInHours(laterDate, earlierDate));
   const totalDays = Math.floor(totalHours / 24);
   const remainingHours = totalHours % 24;
+  if (language === 'my') return `${totalDays} ရက်၊ ${remainingHours} နာရီ`;
 
   return `${totalDays} day${totalDays === 1 ? '' : 's'}, ${remainingHours} hour${remainingHours === 1 ? '' : 's'}`;
 }

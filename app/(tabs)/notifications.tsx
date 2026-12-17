@@ -1,3 +1,5 @@
+import { localDay, type Language } from '../../src/i18n/format';
+import { useLanguage } from '../../src/i18n/provider';
 import { useCallback, useState } from 'react';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -16,8 +18,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Page } from '../../src/components/page';
 import { isReleasedSQLiteHandleError } from '../../src/db/errors';
+import { subscribeRuntimeSync } from '../../src/features/app/runtime-sync';
 import {
   listNotificationHistory,
+  subscribeNotificationHistory,
   removeNotificationHistory,
   setNotificationHistoryReadState,
 } from '../../src/features/notifications/data/service';
@@ -37,13 +41,13 @@ function sortNotificationHistory(items: NotificationHistoryRecord[]) {
   });
 }
 
-function formatInboxTime(value: string | null) {
+function formatInboxTime(value: string | null, language: Language) {
   if (!value) {
     return '';
   }
 
   const date = new Date(value);
-  return isToday(date) ? format(date, 'h:mm a') : format(date, 'MMM d');
+  return isToday(date) ? format(date, 'HH:mm') : localDay(date, language, false);
 }
 
 function createMessagePreview(message: string) {
@@ -71,8 +75,10 @@ export default function NotificationsScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t, language } = useLanguage();
   const styles = createStyles(colors, insets.bottom);
   const [items, setItems] = useState<NotificationHistoryRecord[]>([]);
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [activeSheetItem, setActiveSheetItem] = useState<NotificationHistoryRecord | null>(null);
@@ -80,12 +86,13 @@ export default function NotificationsScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      let loadId = 0;
 
       async function load() {
+        const id = ++loadId;
         try {
-          setLoading(true);
           const nextItems = await listNotificationHistory(db);
-          if (active) {
+          if (active && id === loadId) {
             setItems(nextItems);
             setLoading(false);
           }
@@ -94,21 +101,26 @@ export default function NotificationsScreen() {
             console.error(error);
           }
 
-          if (active) {
+          if (active && id === loadId) {
             setLoading(false);
           }
         }
       }
 
+      setLoading(true);
       void load();
-
+      const unsubscribe = subscribeNotificationHistory(() => { void load(); });
+      const unsubscribeSync = subscribeRuntimeSync(() => { void load(); });
       return () => {
+        unsubscribe();
+        unsubscribeSync();
         active = false;
       };
     }, [db])
   );
 
-  const unreadCount = items.filter((item) => !item.isRead).length;
+  const unread = items.filter((item) => !item.isRead);
+  const visible = unreadOnly ? unread : items;
 
   function openNotificationMenu(item: NotificationHistoryRecord) {
     setActiveSheetItem(item);
@@ -184,42 +196,48 @@ export default function NotificationsScreen() {
 
   if (loading) {
     return (
-      <Page title="Notifications" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
+      <Page title={t("Notifications", "အသိပေးချက်များ")} subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.loadingText}>Loading notification history...</Text>
+          <Text style={styles.loadingText}>{t("Loading notification history...", "အသိပေးချက်များ ဖွင့်နေသည်…")}</Text>
         </View>
       </Page>
     );
   }
 
   return (
-    <Page title="Notifications" subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
+    <Page title={t("Notifications", "အသိပေးချက်များ")} subtitle="" safeAreaEdges={['left', 'right']} showHero={false}>
       <View style={styles.summaryRow}>
-        <View style={[styles.summaryBadge, styles.summaryBadgeUnread]}>
-          <Text style={[styles.summaryBadgeText, styles.summaryBadgeTextUnread]}>
-            {unreadCount} unread
-          </Text>
-        </View>
-        <View style={styles.summaryBadge}>
-          <Text style={styles.summaryBadgeText}>{items.length} total</Text>
-        </View>
-        <Text style={styles.summaryCaption}>Stored locally on this device.</Text>
+        {[false, true].map((onlyUnread) => {
+          const selected = onlyUnread === unreadOnly;
+          return (
+            <Pressable key={String(onlyUnread)} accessibilityRole="button"
+              accessibilityState={{ selected }} onPress={() => setUnreadOnly(onlyUnread)}
+              style={[styles.summaryBadge, selected && styles.summaryBadgeUnread]}>
+              <Text style={[styles.summaryBadgeText, selected && styles.summaryBadgeTextUnread]}>
+                {onlyUnread ? t('Unread', 'မဖတ်ရသေး') : t('All', 'အားလုံး')} · {onlyUnread ? unread.length : items.length}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {items.length === 0 ? (
+      {visible.length === 0 ? (
         <View style={styles.emptyPanel}>
-          <Text style={styles.emptyTitle}>No notifications yet</Text>
+          <Ionicons name={unreadOnly ? 'checkmark-done-circle' : 'notifications-outline'} color={colors.custom} size={38} />
+          <Text style={styles.emptyTitle}>
+            {unreadOnly ? t('All caught up', 'အားလုံးဖတ်ပြီးပါပြီ') : t('No notifications yet', 'အသိပေးချက် မရှိသေးပါ')}
+          </Text>
           <Text style={styles.emptyDescription}>
-            Triggered reminders will stay visible here after they leave the phone tray.
+            {t("Your reminder history lives on this device.", "သတိပေးချက်မှတ်တမ်းကို ဒီဖုန်းမှာ သိမ်းထားပါတယ်။")}
           </Text>
         </View>
       ) : (
         <View style={styles.listPanel}>
-          {items.map((item, index) => {
+          {visible.map((item, index) => {
             const isBusy = updatingId === item.id;
             const preview = createMessagePreview(item.message);
-            const displayTime = formatInboxTime(item.triggeredAt ?? item.scheduledAt);
+            const displayTime = formatInboxTime(item.triggeredAt ?? item.scheduledAt, language);
 
             return (
               <View key={item.id}>
@@ -268,7 +286,7 @@ export default function NotificationsScreen() {
                     <Ionicons color={colors.textMuted} name="ellipsis-horizontal" size={16} />
                   </Pressable>
                 </View>
-                {index < items.length - 1 ? <View style={styles.divider} /> : null}
+                {index < visible.length - 1 ? <View style={styles.divider} /> : null}
               </View>
             );
           })}
@@ -288,7 +306,7 @@ export default function NotificationsScreen() {
               <View style={styles.sheetContent}>
                 <View style={styles.sheetHandle} />
                 <View style={styles.sheetHeader}>
-                  <Text style={styles.sheetTitle}>Notification actions</Text>
+                  <Text style={styles.sheetTitle}>{t("Notification actions", "အသိပေးချက် စီမံရန်")}</Text>
                   <Text numberOfLines={2} style={styles.sheetSubtitle}>
                     {formatActionSheetSubtitle(activeSheetItem)}
                   </Text>
@@ -310,7 +328,7 @@ export default function NotificationsScreen() {
                       <Ionicons color={colors.accent} name="open-outline" size={18} />
                     </View>
                     <Text style={[styles.sheetActionText, styles.sheetActionTextPrimary]}>
-                      View event
+                      {t("View event", "မှတ်တမ်းကြည့်ရန်")}
                     </Text>
                     <Ionicons color={colors.textMuted} name="chevron-forward" size={18} />
                   </Pressable>
@@ -339,7 +357,7 @@ export default function NotificationsScreen() {
                       />
                     </View>
                     <Text style={styles.sheetActionText}>
-                      {activeSheetItem.isRead ? 'Mark as unread' : 'Mark as read'}
+                      {activeSheetItem.isRead ? t("Mark as unread", "မဖတ်ရသေးဟု သတ်မှတ်ရန်") : t("Mark as read", "ဖတ်ပြီးဟု သတ်မှတ်ရန်")}
                     </Text>
                   </Pressable>
 
@@ -359,7 +377,7 @@ export default function NotificationsScreen() {
                       <Ionicons color={colors.danger} name="trash-outline" size={18} />
                     </View>
                     <Text style={[styles.sheetActionText, styles.sheetActionTextDanger]}>
-                      Delete notification
+                      {t("Delete notification", "အသိပေးချက်ဖျက်ရန်")}
                     </Text>
                   </Pressable>
                 </View>
@@ -390,6 +408,10 @@ function createStyles(colors: ThemeColors, bottomInset: number) {
       paddingVertical: spacing.xs,
     },
     summaryBadge: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 44,
       backgroundColor: colors.surface,
       borderColor: colors.border,
       borderRadius: 999,
@@ -409,14 +431,8 @@ function createStyles(colors: ThemeColors, bottomInset: number) {
     summaryBadgeTextUnread: {
       color: colors.accent,
     },
-    summaryCaption: {
-      color: colors.textMuted,
-      flex: 1,
-      fontSize: 12,
-      textAlign: 'right',
-    },
     emptyPanel: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.customSoft,
       borderColor: colors.border,
       borderRadius: radius.md,
       borderWidth: 1,

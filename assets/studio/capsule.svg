@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="168" viewBox="0 0 320 168">
+<defs>
+  <radialGradient id="halo"><stop stop-color="#8be5ac" stop-opacity=".42"/><stop offset="1" stop-color="#8be5ac" stop-opacity="0"/></radialGradient>
+  <linearGradient id="flap" x2=".3" y2="1"><stop stop-color="#f9ffd7"/><stop offset="1" stop-color="#bcd988"/></linearGradient>
+  <linearGradient id="mint" x2=".8" y2=".9"><stop stop-color="#81ccb4"/><stop offset="1" stop-color="#3a9379"/></linearGradient>
+  <linearGradient id="seal" x2="0" y2="1"><stop stop-color="#ffbd9b"/><stop offset=".6" stop-color="#ed7181"/><stop offset="1" stop-color="#ab4155"/></linearGradient>
+</defs>
+<ellipse cx="160" cy="83" rx="147" ry="85" fill="url(#halo)"/>
+<g transform="rotate(-13 160 85)" stroke="#bfefb4" stroke-width=".85" fill="none">
+  <ellipse cx="160" cy="85" rx="145" ry="43" opacity=".4"/>
+  <ellipse cx="160" cy="85" rx="124" ry="65" stroke-dasharray="2 5" opacity=".5"/>
+  <ellipse cx="160" cy="85" rx="135" ry="35" opacity=".2"/>
+</g>
+<g transform="rotate(-10 160 83)">
+  <rect x="88" y="48" width="144" height="94" rx="10" fill="#0e392b"/>
+  <rect x="88" y="42" width="144" height="94" rx="10" fill="url(#mint)"/>
+  <path d="M90 132l61-54q9-9 18 0l61 54q-3 5-10 5H100q-7 0-10-5" fill="#bbdfa0"/>
+  <path d="M88 54l64 51q8 7 16 0l64-51z" fill="#276957" opacity=".5"/>
+  <path d="M88 52q0-10 12-10h120q12 0 12 10l-65 46q-7 5-14 0z" fill="url(#flap)"/>
+  <path d="M96 52l60 41q4 3 8 0l60-41" fill="none" stroke="#78a477" stroke-dasharray="3 3"/>
+  <circle cx="160" cy="96" r="20" fill="#246451" opacity=".55"/>
+  <circle cx="160" cy="92" r="20" fill="url(#seal)"/>
+  <circle cx="160" cy="92" r="16" fill="#c64b60" stroke="#ffb591" stroke-width="1.5"/>
+  <path d="M160 80l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#fff0c4"/>
+</g>
+<path d="M65 29l4 12 12 4-12 4-4 12-4-12-12-4 12-4zM260 81l5 15 15 5-15 5-5 15-5-15-15-5 15-5zM203 4l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#e7fa9c"/>
+<path d="M58 123l3 8 8 3-8 3-3 8-3-8-8-3 8-3zM248 20l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#ff9eac"/>
+<g fill="#fbf3c0"><circle cx="35" cy="71" r="2.5"/><circle cx="66" cy="87" r="2"/><circle cx="124" cy="20" r="3"/><circle cx="280" cy="56" r="3.5"/><circle cx="200" cy="146" r="2"/><circle cx="234" cy="135" r="3.5"/></g>
+</svg>

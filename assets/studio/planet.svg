@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160">
+<defs><linearGradient id="planet" x2=".8" y2="1"><stop stop-color="#fff6a8"/><stop offset=".55" stop-color="#c0e885"/><stop offset="1" stop-color="#4ca395"/></linearGradient></defs>
+<g transform="rotate(-22 120 80)">
+<ellipse cx="120" cy="80" rx="107" ry="27" fill="none" stroke="#aef2da"/>
+<ellipse cx="120" cy="80" rx="93" ry="19" fill="none" stroke="#51b39a" stroke-width="10"/>
+<circle cx="120" cy="80" r="57" fill="url(#planet)"/>
+<path fill="#57ae93" opacity=".52" d="M65 66q60 17 109-5-50 36-109 5M82 38q55 15 75-1-26 28-75 1M76 116q45 13 90-2-39 32-90 2"/>
+<path d="M27 80a93 19 0 0 0 186 0" fill="none" stroke="#fff3bb" stroke-width="9"/>
+<path d="M13 80a107 27 0 0 0 214 0" fill="none" stroke="#aef2da"/>
+</g>
+<g fill="#ffe199"><path d="M40 21l3 11 11 3-11 3-3 11-3-11-11-3 11-3zM192 101l4 14 14 4-14 4-4 14-4-14-14-4 14-4z"/><circle cx="184" cy="18" r="7"/><circle cx="70" cy="142" r="4"/></g>
+</svg>

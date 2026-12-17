@@ -1,3 +1,4 @@
+import { useLanguage } from '../../src/i18n/provider';
 import { useCallback, useEffect, useState } from 'react';
 
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -6,6 +7,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Page } from '../../src/components/page';
 import { SectionCard } from '../../src/components/section-card';
+import { FeatureLink } from '../../src/features/capsules/design';
 import { isReleasedSQLiteHandleError } from '../../src/db/errors';
 import { EventAvatar } from '../../src/features/events/components/event-avatar';
 import { GreetingBox } from '../../src/features/events/components/greeting-box';
@@ -17,7 +19,12 @@ import {
 } from '../../src/features/events/data/service';
 import type { EventDetailRecord } from '../../src/features/events/domain/types';
 import { createOfflineGreetingDraft } from '../../src/features/events/lib/greetings';
-import { formatDisplayDate } from '../../src/lib/dates/date-only';
+import { countdown, dayOffset, eventLabel, localDay } from '../../src/i18n/format';
+import { localDateFromDateOnly } from '../../src/lib/dates/date-only';
+import { getPendingRemindersAsync } from '../../src/lib/notifications/service';
+import { EventSymbol } from '../../src/features/events/components/event-symbol';
+import { subscribeRuntimeSync } from '../../src/features/app/runtime-sync';
+import { subscribeNotificationHistory } from '../../src/features/notifications/data/service';
 import {
   type DurationCountMode,
   formatDurationBreakdownByMode,
@@ -29,9 +36,11 @@ import { spacing, type ThemeColors } from '../../src/theme/tokens';
 export default function EventDetailScreen() {
   const db = useSQLiteContext();
   const { colors } = useTheme();
+  const { t, language } = useLanguage();
   const styles = createStyles(colors);
   const { eventId } = useLocalSearchParams<{ eventId?: string | string[] }>();
   const resolvedEventId = Array.isArray(eventId) ? eventId[0] : eventId;
+  const [pending, setPending] = useState<Map<string, Date> | null>(null);
   const [detail, setDetail] = useState<EventDetailRecord | null>(null);
   const [durationMode, setDurationMode] = useState<DurationCountMode>('yearly');
   const [loading, setLoading] = useState(true);
@@ -46,12 +55,17 @@ export default function EventDetailScreen() {
 
       const nextEventId = resolvedEventId;
       let active = true;
+      let loadId = 0;
 
       async function load() {
+        const id = ++loadId;
         try {
-          setLoading(true);
           const nextDetail = await getEventDetail(db, nextEventId);
-          if (active) {
+          const schedule = nextDetail?.remindersEnabled && !nextDetail.event.isArchived
+            ? await getPendingRemindersAsync(nextEventId)
+            : null;
+          if (active && id === loadId) {
+            setPending(schedule);
             setDetail(nextDetail);
             setLoading(false);
           }
@@ -60,15 +74,19 @@ export default function EventDetailScreen() {
             console.error(error);
           }
 
-          if (active) {
+          if (active && id === loadId) {
             setLoading(false);
           }
         }
       }
 
+      setLoading(true);
       void load();
-
+      const unsubscribe = subscribeNotificationHistory(() => { void load(); });
+      const unsubscribeSync = subscribeRuntimeSync(() => { void load(); });
       return () => {
+        unsubscribe();
+        unsubscribeSync();
         active = false;
       };
     }, [db, resolvedEventId])
@@ -80,20 +98,20 @@ export default function EventDetailScreen() {
     }
 
     setDurationMode(detail.event.recurrence === 'monthly' ? 'monthly' : 'yearly');
-  }, [detail]);
+  }, [detail?.event.recurrence]);
 
   async function confirmDelete() {
     if (!resolvedEventId) {
       return;
     }
 
-    Alert.alert('Delete event', 'This will remove the event and cancel any scheduled local reminders.', [
+    Alert.alert(t("Delete event", "မှတ်တမ်းဖျက်ရန်"), t("This will remove the event and cancel any scheduled local reminders.", "မှတ်တမ်းနဲ့ သတိပေးချိန်အားလုံးကို ဖျက်မှာ သေချာပါသလား။"), [
       {
-        text: 'Cancel',
+        text: t("Cancel", "မလုပ်တော့ပါ"),
         style: 'cancel',
       },
       {
-        text: 'Delete',
+        text: t("Delete", "ဖျက်မည်"),
         style: 'destructive',
         onPress: () => {
           void (async () => {
@@ -116,15 +134,15 @@ export default function EventDetailScreen() {
     }
 
     Alert.alert(
-      'Archive event',
-      'This removes the event from Home and the active list, and pauses its local reminder schedules until you restore it.',
+      t("Archive event", "သီးသန့်သိမ်းရန်"),
+      t("This removes the event from Home and the active list, and pauses its local reminder schedules until you restore it.", "ပင်မစာမျက်နှာမှာ မပြတော့ဘဲ ပြန်ဖွင့်တဲ့အထိ သတိပေးချက်တွေ ရပ်ထားပါမယ်။"),
       [
         {
-          text: 'Cancel',
+          text: t("Cancel", "မလုပ်တော့ပါ"),
           style: 'cancel',
         },
         {
-          text: 'Archive',
+          text: t("Archive", "သိမ်းမည်"),
           onPress: () => {
             void (async () => {
               setProcessingAction('archive');
@@ -135,8 +153,8 @@ export default function EventDetailScreen() {
                 }
 
                 Alert.alert(
-                  'Event archived',
-                  'Open the Archived view in All Events whenever you want to restore it.'
+                  t("Event archived", "သီးသန့်သိမ်းပြီးပါပြီ"),
+                  t("Open the Archived view in All Events whenever you want to restore it.", "မှတ်တမ်းထဲက သီးသန့်သိမ်းထားတာတွေကို ပြန်ဖွင့်နိုင်ပါတယ်။")
                 );
                 router.replace('/events');
               } finally {
@@ -155,15 +173,15 @@ export default function EventDetailScreen() {
     }
 
     Alert.alert(
-      'Restore event',
-      'This returns the event to your active list and attempts to reschedule any saved reminder presets.',
+      t("Restore event", "ပြန်ဖွင့်ရန်"),
+      t("This returns the event to your active list and attempts to reschedule any saved reminder presets.", "မှတ်တမ်းကို ပြန်ဖွင့်ပြီး သိမ်းထားတဲ့ သတိပေးချိန်တွေ ပြန်စီစဉ်ပါမယ်။"),
       [
         {
-          text: 'Cancel',
+          text: t("Cancel", "မလုပ်တော့ပါ"),
           style: 'cancel',
         },
         {
-          text: 'Restore',
+          text: t("Restore", "ပြန်ဖွင့်မည်"),
           onPress: () => {
             void (async () => {
               setProcessingAction('restore');
@@ -175,8 +193,8 @@ export default function EventDetailScreen() {
 
                 if (detail?.remindersEnabled && result.permissionStatus !== 'granted') {
                   Alert.alert(
-                    'Reminders not scheduled',
-                    'The event was restored, but notification permission is not granted. Your reminder presets are still saved.'
+                    t("Reminders not scheduled", "သတိပေးချိန် မသတ်မှတ်နိုင်ပါ"),
+                    t("The event was restored, but notification permission is not granted. Your reminder presets are still saved.", "မှတ်တမ်းကို ပြန်ဖွင့်ပြီးပါပြီ။ အသိပေးခွင့်လိုပါတယ်။ သတိပေးချိန်တွေ သိမ်းထားပါတယ်။")
                   );
                 }
 
@@ -193,11 +211,11 @@ export default function EventDetailScreen() {
 
   if (loading) {
     return (
-      <Page title="Event Details" subtitle="Loading the saved record from SQLite.">
+      <Page title={t("Event Details", "အသေးစိတ်")} subtitle={t("Loading your date…", "မှတ်တမ်းကို ဖွင့်နေသည်…")}>
         <SectionCard
-          eyebrow="Loading"
-          title="Fetching event"
-          description="The event details and reminder presets are loading."
+          eyebrow={t("Loading", "ဖွင့်နေသည်")}
+          title={t("Fetching event", "မှတ်တမ်းကို ရှာနေသည်")}
+          description={t("The event details and reminder presets are loading.", "မှတ်တမ်းနဲ့ သတိပေးချိန်တွေ ဖွင့်နေပါတယ်။")}
         />
       </Page>
     );
@@ -205,84 +223,63 @@ export default function EventDetailScreen() {
 
   if (!resolvedEventId || !detail) {
     return (
-      <Page title="Event Details" subtitle="The requested event could not be found.">
+      <Page title={t("Event Details", "အသေးစိတ်")} subtitle={t("The requested event could not be found.", "မှတ်တမ်းရှာမတွေ့ပါ။")}>
         <SectionCard
-          eyebrow="Missing"
-          title="Event not found"
-          description="This record may have been deleted or the route parameter is invalid."
+          eyebrow={t("Missing", "မရှိပါ")}
+          title={t("Event not found", "မှတ်တမ်းရှာမတွေ့ပါ")}
+          description={t("This record may have been deleted or the route parameter is invalid.", "ဒီမှတ်တမ်းကို ဖျက်ပြီးသား ဖြစ်နိုင်ပါတယ်။")}
         />
       </Page>
     );
   }
 
   const anchorDuration = getDurationBreakdownFromAnchor(detail.event.anchorDate);
-  const anchorDurationLabel = formatDurationBreakdownByMode(
-    detail.event.anchorDate,
-    durationMode
-  );
+  const duration = formatDurationBreakdownByMode(detail.event.anchorDate, durationMode, new Date(), language);
+  const anchorDurationLabel = anchorDuration.isFuture
+    ? t(`Starts in ${duration}`, `စတင်ရန် ${duration} လိုသည်`)
+    : t(`Elapsed: ${duration}`, `ကြာချိန် ${duration}`);
   const actionBusy = processingAction !== null;
-  const nextOccurrenceLabel = formatDisplayDate(detail.computed.nextOccurrenceDate);
-  const countdownLabel = getCountdownLabel(detail.computed.daysUntil);
-  const recurrenceLabel =
-    detail.event.recurrence === 'monthly' ? 'Monthly repeat' : 'Yearly repeat';
-  const heroMetaLabel = detail.event.relation
-    ? `${detail.event.relation} • ${recurrenceLabel}`
-    : recurrenceLabel;
-  const heroSummary = buildHeroSummary(detail, nextOccurrenceLabel);
-  const overviewRows = [
-    {
-      label: 'Next milestone',
-      value: buildMilestoneLabel(detail),
-    },
-    {
-      label: 'From anchor',
-      value: `${anchorDuration.isFuture ? 'Starts in' : 'Elapsed'} ${anchorDurationLabel}`,
-    },
-    {
-      label: 'Last occurrence',
-      value: detail.computed.previousOccurrenceDate
-        ? formatDisplayDate(detail.computed.previousOccurrenceDate)
-        : 'Not yet occurred',
-    },
-    {
-      label: 'Reminders',
-      value: buildReminderStatusLabel(detail),
-    },
-  ];
+  const displayDate = (value: string) => localDay(localDateFromDateOnly(value), language);
+  const nextOccurrenceLabel = displayDate(detail.computed.nextOccurrenceDate);
+  const countdownLabel = countdown(detail.computed.daysUntil, language);
+  const recurrenceLabel = detail.event.recurrence === 'monthly' ? t('Monthly', 'လစဉ်') : t('Yearly', 'နှစ်စဉ်');
+  const heroMetaLabel = [detail.event.relation, recurrenceLabel].filter(Boolean).join(' · ');
+  const { turningAge, anniversaryMonthCount, anniversaryYearCount } = detail.computed;
+  const heroSummary = turningAge
+    ? t(`Turns ${turningAge}`, `အသက် ${turningAge} နှစ် ပြည့်မည်`)
+    : anniversaryMonthCount
+      ? t(`${anniversaryMonthCount} months`, `${anniversaryMonthCount} လပြည့်`)
+      : anniversaryYearCount
+        ? t(`${anniversaryYearCount} years`, `${anniversaryYearCount} နှစ်ပြည့်`)
+        : null;
   const detailsRows = [
-    ...(detail.event.relation
-      ? [{ label: 'Relation', value: detail.event.relation }]
-      : []),
-    {
-      label: 'Anchor date',
-      value: formatDisplayDate(detail.event.anchorDate),
-    },
-    {
-      label: 'Repeat',
-      value: detail.event.recurrence === 'monthly' ? 'Monthly on this day' : 'Yearly',
-    },
+    { label: t('Start date', 'စတင်ရက်'), value: displayDate(detail.event.anchorDate) },
+    { label: t('Last occurrence', 'ပြီးခဲ့သည့်ရက်'), value: detail.computed.previousOccurrenceDate
+      ? displayDate(detail.computed.previousOccurrenceDate) : t('None yet', 'မရှိသေးပါ') },
   ];
-  const greetingDraft = createOfflineGreetingDraft({
-    ...detail.event,
-    computed: detail.computed,
-  });
+  const greetingDraft = createOfflineGreetingDraft({ ...detail.event, computed: detail.computed }, language);
+  const scheduledTimes = detail.reminders.map((reminder) =>
+    reminder.notificationId ? pending?.get(reminder.notificationId) : undefined);
+  const nextReminder = scheduledTimes.filter((time): time is Date => Boolean(time))
+    .sort((a, b) => a.getTime() - b.getTime())[0];
+  const reminderTime = (time: Date) => localDay(time, language) + ' · ' +
+    String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0');
+  const status = !pending
+    ? t('Schedule unavailable', 'သတိပေးချိန်ကို မစစ်နိုင်ပါ')
+    : t('Not scheduled. Check Settings.', 'မစီစဉ်ရသေးပါ။ ဆက်တင်တွင် စစ်ပါ။');
 
   return (
-    <Page
-      title="Event Details"
-      subtitle={`${detail.event.title} is stored locally with all milestone values derived on-device.`}
-      showHero={false}
-    >
+    <Page title={detail.event.title} subtitle="" showHero={false}>
       <View style={styles.heroCard}>
-        <View style={styles.heroMedia}>
+        <View style={[styles.heroMedia, { backgroundColor: colors[`${detail.event.type}Soft`] }]}>
           <View style={styles.heroHeaderRow}>
             <View style={styles.heroBadgeRow}>
               <View style={styles.heroBadge}>
-                <Text style={styles.heroBadgeText}>{formatEventTypeLabel(detail.event.type)}</Text>
+                <Text style={styles.heroBadgeText}>{eventLabel(detail.event.type, language)}</Text>
               </View>
               {detail.event.isArchived ? (
                 <View style={styles.heroArchivedBadge}>
-                  <Text style={styles.heroArchivedBadgeText}>Archived</Text>
+                  <Text style={styles.heroArchivedBadgeText}>{t("Archived", "သီးသန့်သိမ်းထားသည်")}</Text>
                 </View>
               ) : null}
             </View>
@@ -294,67 +291,61 @@ export default function EventDetailScreen() {
                 }}
                 style={[styles.heroEditAction, actionBusy ? styles.actionDisabled : null]}
               >
-                <Text style={styles.heroEditActionText}>Edit</Text>
+                <Text style={styles.heroEditActionText}>{t("Edit", "ပြင်ရန်")}</Text>
               </Pressable>
             ) : null}
           </View>
 
           <View style={styles.heroIdentityRow}>
-            <EventAvatar
-              imageUri={detail.event.profileImageUri}
-              label={detail.event.title}
-              size={78}
-            />
+            {detail.event.profileImageUri
+              ? <EventAvatar imageUri={detail.event.profileImageUri} label={detail.event.title} size={64} />
+              : <EventSymbol type={detail.event.type} size={64} />}
             <View style={styles.heroCopy}>
               <Text style={styles.heroTitle}>{detail.event.title}</Text>
               <Text style={styles.heroSubtitle}>{heroMetaLabel}</Text>
-              <Text style={styles.heroSummary}>{heroSummary}</Text>
+              {heroSummary && <Text style={styles.heroSummary}>{heroSummary}</Text>}
             </View>
           </View>
 
           <View style={styles.heroStatRow}>
             <View style={styles.heroStatCard}>
-              <Text style={styles.heroStatLabel}>Next</Text>
+              <Text style={styles.heroStatLabel}>{t("Next", "လာမည့်ရက်")}</Text>
               <Text style={styles.heroStatValue}>{nextOccurrenceLabel}</Text>
             </View>
             <View style={[styles.heroStatCard, styles.heroStatCardHighlight]}>
-              <Text style={styles.heroStatLabel}>Countdown</Text>
+              <Text style={styles.heroStatLabel}>{t("Countdown", "ကျန်ချိန်")}</Text>
               <Text style={styles.heroStatValue}>{countdownLabel}</Text>
             </View>
           </View>
         </View>
       </View>
 
+      <FeatureLink icon={detail.computed.daysUntil === 0 ? 'sparkles-outline' : 'share-social-outline'}
+        title={detail.computed.daysUntil === 0 ? t('Celebration Card', 'ဂုဏ်ပြုကတ်') : t('Share Countdown Card', 'ရက်တွက်ကတ် မျှဝေရန်')}
+        subtitle={t('Card Studio · Save or share', 'ကတ်စတူဒီယို · သိမ်းရန်၊ မျှဝေရန်')}
+        onPress={() => router.push({ pathname: '/events/[eventId]/share', params: { eventId: resolvedEventId } })} />
+
       {detail.event.isArchived ? (
         <View style={styles.noticeCard}>
-          <Text style={styles.noticeTitle}>Archived</Text>
+          <Text style={styles.noticeTitle}>{t("Archived", "သီးသန့်သိမ်းထားသည်")}</Text>
           <Text style={styles.noticeText}>
-            Archived events stay out of Home and the active list until you restore them.
+            {t("Archived events stay out of Home and the active list until you restore them.", "ပြန်မဖွင့်မချင်း ပင်မစာမျက်နှာမှာ ပေါ်မှာမဟုတ်ပါ။")}
           </Text>
         </View>
       ) : null}
 
-      <View style={styles.panel}>
-        <Text style={styles.panelEyebrow}>Overview</Text>
-        <Text style={styles.panelTitle}>At a glance</Text>
-        <Text style={styles.panelDescription}>
-          The most useful milestone and reminder details without the extra noise.
-        </Text>
-        <View style={styles.summaryList}>
-          {overviewRows.map((row) => (
-            <View key={row.label} style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>{row.label}</Text>
-              <Text style={styles.summaryValue}>{row.value}</Text>
-            </View>
-          ))}
+      {detail.remindersEnabled && !detail.event.isArchived && (
+        <View style={[styles.panel, { backgroundColor: colors.accentSoft }]}>
+          <Text style={styles.panelEyebrow}>{t('Next reminder', 'နောက်သတိပေးချိန်')}</Text>
+          <Text style={styles.panelTitle}>{nextReminder ? reminderTime(nextReminder) : status}</Text>
         </View>
-      </View>
+      )}
 
       <View style={styles.panel}>
-        <Text style={styles.panelEyebrow}>Timeline</Text>
-        <Text style={styles.panelTitle}>Count from anchor date</Text>
+        <Text style={styles.panelEyebrow}>{t("Timeline", "အချိန်ကာလ")}</Text>
+        <Text style={styles.panelTitle}>{t("Time from start date", "စတင်ရက်မှ ရေတွက်ရန်")}</Text>
         <Text style={styles.panelDescription}>
-          {`${anchorDuration.isFuture ? 'Starts in' : 'Elapsed'} ${anchorDurationLabel}.`}
+          {anchorDurationLabel}
         </Text>
         <View style={styles.modeRow}>
           {COUNT_MODE_OPTIONS.map((option) => (
@@ -376,24 +367,21 @@ export default function EventDetailScreen() {
                     : styles.modeButtonTextIdle,
                 ]}
               >
-                {option.label}
+                {language === 'my' ? option.my : option.label}
               </Text>
             </Pressable>
           ))}
         </View>
-        <Text style={styles.supportingText}>
-          {detail.computed.previousOccurrenceDate
-            ? `Most recent occurrence: ${detail.computed.daysSinceLastOccurrence} day${detail.computed.daysSinceLastOccurrence === 1 ? '' : 's'} since ${formatDisplayDate(detail.computed.previousOccurrenceDate)}.`
-            : 'This event has not happened yet.'}
-        </Text>
+        {detail.computed.previousOccurrenceDate && (
+          <Text style={styles.supportingText}>
+            {t(`Days since last occurrence: ${detail.computed.daysSinceLastOccurrence}`,
+              `ပြီးခဲ့သည့်ရက်မှ ${detail.computed.daysSinceLastOccurrence} ရက်ကြာပါပြီ`)}
+          </Text>
+        )}
       </View>
 
       <View style={styles.panel}>
-        <Text style={styles.panelEyebrow}>Details</Text>
-        <Text style={styles.panelTitle}>Saved event data</Text>
-        <Text style={styles.panelDescription}>
-          The stored fields behind this event and how recurrence is calculated.
-        </Text>
+        <Text style={styles.panelEyebrow}>{t("Details", "အသေးစိတ်")}</Text>
         <View style={styles.summaryList}>
           {detailsRows.map((row) => (
             <View key={row.label} style={styles.summaryRow}>
@@ -403,30 +391,33 @@ export default function EventDetailScreen() {
           ))}
         </View>
         <View style={styles.noteCard}>
-          <Text style={styles.noteLabel}>Notes</Text>
-          <Text style={styles.noteText}>{detail.event.notes || 'No notes saved for this event.'}</Text>
+          <Text style={styles.noteLabel}>{t("Notes", "မှတ်စု")}</Text>
+          <Text style={styles.noteText}>{detail.event.notes || t("No notes saved for this event.", "မှတ်စုမရှိပါ။")}</Text>
         </View>
       </View>
 
       <View style={styles.panel}>
-        <Text style={styles.panelEyebrow}>Reminders</Text>
+        <Text style={styles.panelEyebrow}>{t("Reminders", "သတိပေးချက်များ")}</Text>
         <Text style={styles.panelTitle}>
-          {detail.remindersEnabled ? 'Saved reminder presets' : 'Reminders off'}
+          {detail.remindersEnabled ? t("Saved reminder presets", "သိမ်းထားသော သတိပေးချိန်များ") : t("Reminders off", "သတိပေးချက် ပိတ်ထားသည်")}
         </Text>
         <Text style={styles.panelDescription}>
           {detail.event.isArchived
-            ? 'Reminder presets stay attached while archived, but local schedules pause until you restore the event.'
-            : 'These local reminder presets are attached to this event.'}
+            ? t("Reminder presets stay attached while archived, but local schedules pause until you restore the event.", "မှတ်တမ်းပြန်ဖွင့်မှ သတိပေးချက်တွေ ပြန်ရပါမယ်။")
+            : t("Times are shown in your local time zone.", "ဖုန်းရဲ့ ဒေသစံတော်ချိန်နဲ့ ပြထားပါတယ်။")}
         </Text>
         {detail.remindersEnabled ? (
           <View style={styles.reminderList}>
-            {detail.reminders.map((reminder) => (
+            {detail.reminders.map((reminder, index) => (
               <View key={reminder.id} style={styles.reminderRow}>
                 <View style={styles.reminderRowCopy}>
                   <Text style={styles.reminderRowTitle}>
-                    {reminder.daysBefore} day{reminder.daysBefore === 1 ? '' : 's'} before
+                    {dayOffset(reminder.daysBefore, language)}
                   </Text>
-                  <Text style={styles.reminderRowSubtitle}>Local reminder preset</Text>
+                  <Text style={styles.reminderRowSubtitle}>
+                    {detail.event.isArchived ? t('Paused', 'ခေတ္တရပ်ထားသည်')
+                      : scheduledTimes[index] ? reminderTime(scheduledTimes[index]) : status}
+                  </Text>
                 </View>
                 <Text style={styles.reminderRowValue}>{reminder.timeLocal}</Text>
               </View>
@@ -436,17 +427,16 @@ export default function EventDetailScreen() {
           <View style={styles.emptyState}>
             <Text style={styles.emptyStateText}>
               {detail.event.isArchived
-                ? 'No reminder presets were saved before this event was archived.'
-                : 'No local reminder presets are scheduled for this event.'}
+                ? t("No reminder presets were saved before this event was archived.", "သတိပေးချိန် မသတ်မှတ်ထားပါ။")
+                : t("No local reminder presets are scheduled for this event.", "ဒီမှတ်တမ်းအတွက် သတိပေးချိန် မရှိပါ။")}
             </Text>
           </View>
         )}
       </View>
 
       <GreetingBox
-        description="Generated fully offline from this saved event and its computed milestone values."
         message={greetingDraft.message}
-        title="Suggested Greeting"
+        title={t("Suggested Greeting", "ဆုတောင်းစာ")}
       />
 
       <View style={styles.actionStack}>
@@ -466,12 +456,12 @@ export default function EventDetailScreen() {
             }
           >
             {processingAction === 'archive'
-              ? 'Archiving...'
+              ? t("Archiving...", "သိမ်းနေသည်…")
               : processingAction === 'restore'
-                ? 'Restoring...'
+                ? t("Restoring...", "ပြန်ဖွင့်နေသည်…")
                 : detail.event.isArchived
-                  ? 'Restore Event'
-                  : 'Archive Event'}
+                  ? t("Restore Event", "ပြန်ဖွင့်ရန်")
+                  : t("Archive Event", "သီးသန့်သိမ်းရန်")}
           </Text>
         </Pressable>
 
@@ -481,7 +471,7 @@ export default function EventDetailScreen() {
           style={[styles.deleteAction, actionBusy ? styles.actionDisabled : null]}
         >
           <Text style={styles.deleteActionText}>
-            {processingAction === 'delete' ? 'Deleting...' : 'Delete Permanently'}
+            {processingAction === 'delete' ? t("Deleting...", "ဖျက်နေသည်…") : t("Delete Permanently", "အပြီးဖျက်ရန်")}
           </Text>
         </Pressable>
       </View>
@@ -489,71 +479,11 @@ export default function EventDetailScreen() {
   );
 }
 
-const COUNT_MODE_OPTIONS: Array<{ key: DurationCountMode; label: string }> = [
-  { key: 'yearly', label: 'Yearly' },
-  { key: 'monthly', label: 'Monthly' },
-  { key: 'daily', label: 'Daily' },
-];
-
-function formatEventTypeLabel(type: EventDetailRecord['event']['type']) {
-  if (type === 'birthday') {
-    return 'Birthday';
-  }
-
-  if (type === 'anniversary') {
-    return 'Anniversary';
-  }
-
-  return 'Custom';
-}
-
-function getCountdownLabel(daysUntil: number) {
-  return daysUntil === 0 ? 'Today' : `${daysUntil} day${daysUntil === 1 ? '' : 's'} left`;
-}
-
-function buildMilestoneLabel(detail: EventDetailRecord) {
-  if (detail.event.type === 'birthday' && detail.computed.turningAge !== null) {
-    return `Turns ${detail.computed.turningAge}`;
-  }
-
-  if (detail.event.type === 'anniversary') {
-    if (detail.event.recurrence === 'monthly' && detail.computed.anniversaryMonthCount !== null) {
-      return `${detail.computed.anniversaryMonthCount} month${detail.computed.anniversaryMonthCount === 1 ? '' : 's'}`;
-    }
-
-    if (detail.computed.anniversaryYearCount !== null) {
-      return `${detail.computed.anniversaryYearCount} year${detail.computed.anniversaryYearCount === 1 ? '' : 's'}`;
-    }
-  }
-
-  return detail.event.recurrence === 'monthly' ? 'Monthly repeat' : 'Yearly repeat';
-}
-
-function buildReminderStatusLabel(detail: EventDetailRecord) {
-  if (!detail.remindersEnabled) {
-    return 'Off';
-  }
-
-  return `${detail.reminders.length} preset${detail.reminders.length === 1 ? '' : 's'} saved`;
-}
-
-function buildHeroSummary(detail: EventDetailRecord, nextOccurrenceLabel: string) {
-  if (detail.event.type === 'birthday' && detail.computed.turningAge !== null) {
-    return `${detail.event.title} turns ${detail.computed.turningAge} on ${nextOccurrenceLabel}.`;
-  }
-
-  if (detail.event.type === 'anniversary') {
-    if (detail.event.recurrence === 'monthly' && detail.computed.anniversaryMonthCount !== null) {
-      return `${detail.event.title} reaches ${detail.computed.anniversaryMonthCount} month${detail.computed.anniversaryMonthCount === 1 ? '' : 's'} on ${nextOccurrenceLabel}.`;
-    }
-
-    if (detail.computed.anniversaryYearCount !== null) {
-      return `${detail.event.title} reaches ${detail.computed.anniversaryYearCount} year${detail.computed.anniversaryYearCount === 1 ? '' : 's'} on ${nextOccurrenceLabel}.`;
-    }
-  }
-
-  return `Next saved milestone lands on ${nextOccurrenceLabel}.`;
-}
+const COUNT_MODE_OPTIONS = [
+  { key: 'yearly', label: 'Years', my: 'နှစ်' },
+  { key: 'monthly', label: 'Months', my: 'လ' },
+  { key: 'daily', label: 'Days', my: 'ရက်' },
+] as const;
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
@@ -574,6 +504,7 @@ function createStyles(colors: ThemeColors) {
       justifyContent: 'space-between',
     },
     heroBadgeRow: {
+      flexShrink: 1,
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: spacing.xs,
@@ -647,6 +578,7 @@ function createStyles(colors: ThemeColors) {
     },
     heroStatRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.sm,
       marginTop: spacing.lg,
     },
@@ -655,7 +587,8 @@ function createStyles(colors: ThemeColors) {
       borderColor: colors.border,
       borderRadius: 18,
       borderWidth: 1,
-      flex: 1,
+      flexBasis: 120,
+      flexGrow: 1,
       gap: 4,
       padding: spacing.md,
     },

@@ -46,7 +46,7 @@ export function clearStoredProfileImage(eventId: string) {
   }
 
   for (const entry of eventDirectory.list()) {
-    if (entry instanceof File && entry.name.startsWith('profile.')) {
+    if (entry instanceof File && isProfileFile(entry.name)) {
       entry.delete();
     }
   }
@@ -113,12 +113,16 @@ function getStoredProfileImageFile(eventId: string) {
   }
 
   for (const entry of eventDirectory.list()) {
-    if (entry instanceof File && entry.name.startsWith('profile.')) {
+    if (entry instanceof File && isProfileFile(entry.name)) {
       return entry;
     }
   }
 
   return null;
+}
+
+function isProfileFile(name: string) {
+  return name.startsWith('profile.') || name.startsWith('profile-');
 }
 
 function ensureEventMediaDirectory(eventId: string) {

@@ -11,6 +11,7 @@ import { serializeReminderPresets } from '../lib/notifications/presets';
 import { createSampleSeedData } from './sample-data';
 import { DATABASE_VERSION } from './client';
 import { INITIAL_SCHEMA_SQL } from './migrations/001_init';
+import { CAPSULE_SCHEMA_SQL } from './migrations/007_capsules';
 
 export const SETTINGS_ROW_ID = 'app_settings';
 
@@ -156,6 +157,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync(INITIAL_SCHEMA_SQL);
   await ensureEventColumns(db);
   await ensureSettingsColumns(db);
+  await db.execAsync(CAPSULE_SCHEMA_SQL);
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION};`);
   await db.runAsync(
     `INSERT OR IGNORE INTO settings (

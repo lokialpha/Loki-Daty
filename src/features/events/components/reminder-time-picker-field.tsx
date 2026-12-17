@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/provider';
 import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerEvent,
@@ -28,14 +29,15 @@ export function ReminderTimePickerField({
   onChange,
   value,
 }: ReminderTimePickerFieldProps) {
+  const { t } = useLanguage();
   if (Platform.OS === 'web') {
     return (
       <PickerSheetField
         onChange={onChange}
         options={buildTimeOptions(value)}
-        placeholder="Select reminder time"
-        sheetSubtitle="Choose the local time when this reminder should be delivered."
-        sheetTitle="Reminder time"
+        placeholder={t("Select reminder time", "သတိပေးချိန်ရွေးပါ")}
+        sheetSubtitle={t("Choose the local time when this reminder should be delivered.", "ဒေသစံတော်ချိန်အတိုင်း သတ်မှတ်ပါ။")}
+        sheetTitle={t("Reminder time", "သတိပေးချိန်")}
         value={value}
       />
     );
@@ -49,6 +51,7 @@ function NativeReminderTimePickerField({
   value,
 }: ReminderTimePickerFieldProps) {
   const { colors, resolvedColorScheme } = useTheme();
+  const { t } = useLanguage();
   const styles = createStyles(colors);
   const [showInlinePicker, setShowInlinePicker] = useState(false);
   const pickerDate = getPickerTime(value);
@@ -89,7 +92,7 @@ function NativeReminderTimePickerField({
     <View style={styles.wrapper}>
       <Pressable onPress={openPicker} style={styles.trigger}>
         <Text style={[styles.valueText, !hasValue ? styles.placeholderText : null]}>
-          {hasValue ? formatTimeDisplay(value) : 'Select a time'}
+          {hasValue ? formatTimeDisplay(value) : t("Select a time", "အချိန်ရွေးပါ")}
         </Text>
         <Ionicons
           color={colors.textMuted}

@@ -2,254 +2,228 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { z } from 'zod';
+import { Platform } from 'react-native';
 
 import { DEFAULT_SETTINGS, SETTINGS_ROW_ID } from '../../db/bootstrap';
 import { createSQLiteRepositories } from '../../db/repositories/sqlite';
-import type {
-  EventRecord,
-  ReminderRecord,
-  SettingsRecord,
-} from '../events/domain/types';
-import type { NotificationHistoryRecord } from '../notifications/domain/types';
+import { createId } from '../../lib/ids';
 import { cancelReminderNotificationsAsync } from '../../lib/notifications/service';
+import { repairReminderSchedules } from '../events/data/service';
+import { capsuleExtension, capsuleMediaPath, type Capsule } from '../capsules/model';
+import { syncCapsuleNotifications } from '../capsules/notifications';
+import { allocateCapsuleFile, capsuleFile, deleteCapsuleFile, insertCapsule, listCapsulesForBackup } from '../capsules/storage';
+import type { ReminderRecord, SettingsRecord } from '../events/domain/types';
 import {
-  refreshNotificationPermissionStatus,
-  repairReminderSchedules,
-} from '../events/data/service';
-import { resolveExistingEventImageUri } from '../events/lib/media';
+  type BackupContents,
+  type BackupPayload,
+  findArchivedProfile,
+  isProfileImageName,
+  MAX_BACKUP_BYTES,
+  readBackup,
+  writeBackup,
+} from './format';
 
-const eventSchema = z.object({
-  id: z.string().min(1),
-  type: z.enum(['birthday', 'anniversary', 'custom']),
-  title: z.string().min(1),
-  relation: z.string().max(60).nullable().optional(),
-  profileImageUri: z.string().nullable().optional(),
-  anchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  recurrence: z.enum(['yearly', 'monthly']),
-  notes: z.string().nullable(),
-  isArchived: z.boolean(),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-}).passthrough();
-
-const reminderSchema = z.object({
-  id: z.string().min(1),
-  eventId: z.string().min(1),
-  enabled: z.boolean(),
-  daysBefore: z.number().int().min(0).max(365),
-  timeLocal: z.string().regex(/^\d{2}:\d{2}$/),
-  notificationId: z.string().nullable(),
-  sortOrder: z.number().int().min(0),
-  updatedAt: z.string().min(1),
-});
-
-const settingsSchema = z.object({
-  id: z.string().min(1),
-  defaultReminderTime: z.string().regex(/^\d{2}:\d{2}$/),
-  defaultRemindersEnabled: z.boolean(),
-  defaultReminderPresets: z.array(
-    z.object({
-      daysBefore: z.number().int().min(0).max(365),
-      timeLocal: z.string().regex(/^\d{2}:\d{2}$/),
-      sortOrder: z.number().int().min(0),
-    })
-  ),
-  leapDayPolicy: z.enum(['march_1', 'feb_28']),
-  notificationPermissionStatus: z.enum(['undetermined', 'granted', 'denied']),
-  appearancePreference: z
-    .enum(['system', 'light', 'dark'])
-    .default(DEFAULT_SETTINGS.appearancePreference),
-});
-
-const notificationHistorySchema = z.object({
-  id: z.string().min(1),
-  eventId: z.string().min(1),
-  notificationId: z.string().min(1),
-  title: z.string().min(1),
-  message: z.string(),
-  scheduledAt: z.string().min(1),
-  triggeredAt: z.string().min(1).nullable(),
-  isRead: z.boolean(),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-});
-
-const backupPayloadSchema = z.object({
-  version: z.literal(1),
-  exportedAt: z.string().min(1),
-  app: z.literal('loki-daty'),
-  settings: settingsSchema,
-  events: z.array(eventSchema),
-  reminders: z.array(reminderSchema),
-  notificationHistory: z.array(notificationHistorySchema).default([]),
-});
-
-type BackupPayload = z.infer<typeof backupPayloadSchema>;
-
-type PickedBackup = {
-  fileName: string;
-  payload: BackupPayload;
-};
-
-function buildBackupFileName(exportedAt: string) {
-  return `loki-daty-backup-${exportedAt.replace(/[:.]/g, '-')}.json`;
-}
-
-function groupRemindersByEventId(reminders: ReminderRecord[]) {
-  const grouped = new Map<string, ReminderRecord[]>();
-  for (const reminder of reminders) {
-    const bucket = grouped.get(reminder.eventId) ?? [];
-    bucket.push(reminder);
-    grouped.set(reminder.eventId, bucket);
-  }
-
-  return grouped;
+function getLocalProfile(eventId: string, uri: string | null | undefined) {
+  if (Platform.OS === 'web' || !uri || !/^[A-Za-z0-9_-]+$/.test(eventId)) return null;
+  const name = uri.split('/').pop() ?? '';
+  if (!isProfileImageName(name)) return null;
+  const file = new File(Paths.document, 'event-media', eventId, name);
+  return file.uri === uri && file.exists ? file : null;
 }
 
 export async function exportBackupAndShareAsync(db: SQLiteDatabase) {
   const repositories = createSQLiteRepositories(db);
-  const [settings, events, reminders, notificationHistory] = await Promise.all([
+  const [settings, events, reminders, notificationHistory, capsules] = await Promise.all([
     repositories.settings.get(),
     repositories.events.listAll(),
     repositories.reminders.list(),
     repositories.notificationHistory.listDelivered(),
+    listCapsulesForBackup(db),
   ]);
-
-  const payload: BackupPayload = {
+  const media = new Map<string, Uint8Array>();
+  let mediaSize = 0;
+  const portableEvents: BackupPayload['events'] = [];
+  for (const event of events) {
+    const image = getLocalProfile(event.id, event.profileImageUri);
+    const path = image ? 'event-media/' + event.id + '/' + image.name : null;
+    if (image && path) {
+      mediaSize += image.size;
+      if (mediaSize > MAX_BACKUP_BYTES) throw new Error('The backup is larger than 64 MB.');
+      media.set(path, await image.bytes());
+    }
+    portableEvents.push({ ...event, profileImageUri: path });
+  }
+  for (const capsule of capsules) {
+    for (const kind of ['photo', 'audio'] as const) {
+      const name = capsule[kind];
+      if (!name) continue;
+      const file = capsuleFile(capsule.id, name, kind);
+      if (!file?.exists) throw new Error('A capsule attachment is missing.');
+      mediaSize += file.size;
+      if (mediaSize > MAX_BACKUP_BYTES) throw new Error('The backup is larger than 64 MB.');
+      media.set(capsuleMediaPath(capsule.id, name), await file.bytes());
+    }
+  }
+  const exportedAt = new Date().toISOString();
+  const contents = writeBackup({
     version: 1,
-    exportedAt: new Date().toISOString(),
+    exportedAt,
     app: 'loki-daty',
     settings: settings ?? DEFAULT_SETTINGS,
-    events,
+    events: portableEvents,
     reminders,
     notificationHistory,
-  };
-
-  const backupDirectory = new Directory(Paths.cache, 'backups');
-  backupDirectory.create({ idempotent: true, intermediates: true });
-
-  const fileName = buildBackupFileName(payload.exportedAt);
-  const file = new File(backupDirectory, fileName);
-  file.create({ intermediates: true, overwrite: true });
-  file.write(JSON.stringify(payload, null, 2));
+    capsules,
+  }, media);
+  const folder = new Directory(Paths.cache, 'backups');
+  folder.create({ idempotent: true, intermediates: true });
+  const fileName = 'loki-daty-backup-' + exportedAt.replace(/[:.]/g, '-') + '.zip';
+  const file = new File(folder, fileName);
+  file.create({ overwrite: true });
+  file.write(contents);
 
   const canShare = await Sharing.isAvailableAsync();
   if (canShare) {
     await Sharing.shareAsync(file.uri, {
       dialogTitle: 'Export Loki - Daty backup',
-      mimeType: 'application/json',
+      mimeType: 'application/zip',
     });
   }
-
-  return {
-    fileName,
-    fileUri: file.uri,
-    canShare,
-    eventCount: events.length,
-    reminderCount: reminders.length,
-  };
+  return { fileName, fileUri: file.uri, canShare, eventCount: events.length, capsuleCount: capsules.length };
 }
 
-export async function pickBackupFileAsync(): Promise<PickedBackup | null> {
+export async function pickBackupFileAsync() {
   const result = await DocumentPicker.getDocumentAsync({
-    type: ['application/json', 'text/json', 'text/plain'],
+    type: ['application/zip', 'application/x-zip-compressed', 'application/json', 'text/json', 'text/plain', 'application/octet-stream'],
     copyToCacheDirectory: true,
     multiple: false,
   });
-
-  if (result.canceled || !result.assets?.[0]) {
-    return null;
-  }
-
-  const asset = result.assets[0];
-  const file = new File(asset.uri);
-  const raw = await file.text();
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(raw);
-  } catch {
-    throw new Error('The selected file is not valid JSON.');
-  }
-
-  const parsedBackup = backupPayloadSchema.safeParse(parsedJson);
-  if (!parsedBackup.success) {
-    throw new Error('The selected file is not a valid Loki - Daty backup.');
-  }
-
-  return {
-    fileName: asset.name,
-    payload: parsedBackup.data,
-  };
+  const asset = result.assets?.[0];
+  if (result.canceled || !asset) return null;
+  const file = asset.file ?? new File(asset.uri);
+  if (file.size > MAX_BACKUP_BYTES) throw new Error('The backup is larger than 64 MB.');
+  const bytes = file instanceof File ? await file.bytes() : new Uint8Array(await file.arrayBuffer());
+  return { fileName: asset.name, ...readBackup(bytes) };
 }
 
-export async function importBackupAsync(
-  db: SQLiteDatabase,
-  pickedBackup: PickedBackup['payload']
-) {
+export async function importBackupAsync(db: SQLiteDatabase, { payload, media }: BackupContents) {
   const repositories = createSQLiteRepositories(db);
   const [currentSettings, currentReminders] = await Promise.all([
     repositories.settings.get(),
     repositories.reminders.list(),
   ]);
-
-  await cancelReminderNotificationsAsync(currentReminders);
-
   const nextSettings: SettingsRecord = {
-    ...pickedBackup.settings,
+    ...payload.settings,
     id: SETTINGS_ROW_ID,
     notificationPermissionStatus:
       currentSettings?.notificationPermissionStatus ?? DEFAULT_SETTINGS.notificationPermissionStatus,
   };
+  const eventIds = new Set(payload.events.map((event) => event.id));
+  const remindersByEvent = new Map<string, ReminderRecord[]>();
+  let reminderCount = 0;
+  for (const reminder of payload.reminders) {
+    if (!eventIds.has(reminder.eventId)) continue;
+    const entries = remindersByEvent.get(reminder.eventId) ?? [];
+    entries.push({ ...reminder, notificationId: null });
+    remindersByEvent.set(reminder.eventId, entries);
+    reminderCount += 1;
+  }
+  const delivered = payload.notificationHistory.filter((record) =>
+    eventIds.has(record.eventId) && record.triggeredAt !== null
+  );
 
-  const importedEventIds = new Set(pickedBackup.events.map((event) => event.id));
-  const importedReminders = pickedBackup.reminders
-    .filter((reminder) => importedEventIds.has(reminder.eventId))
-    .map((reminder) => ({
-      ...reminder,
-      notificationId: null,
-    }));
-  const importedNotificationHistory: NotificationHistoryRecord[] =
-    pickedBackup.notificationHistory.filter(
-      (record) => importedEventIds.has(record.eventId) && record.triggeredAt !== null
-    );
-  const remindersByEventId = groupRemindersByEventId(importedReminders);
-
-  await db.withTransactionAsync(async () => {
-    await repositories.notificationHistory.removeAll();
-    await db.runAsync('DELETE FROM reminders');
-    await db.runAsync('DELETE FROM events');
-    await repositories.settings.save(nextSettings);
-
-    for (const event of pickedBackup.events) {
-      await repositories.events.create({
-        ...event,
-        relation: event.relation ?? null,
-        profileImageUri: resolveExistingEventImageUri(event.profileImageUri),
-      } as EventRecord);
+  // Write each imported photo under a new name, so a failed restore cannot overwrite a current photo.
+  const staged: File[] = [];
+  const photos = new Map<string, string>();
+  const restoredCapsules: Capsule[] = [];
+  const previousCapsules = payload.capsules === undefined ? [] : await listCapsulesForBackup(db);
+  try {
+    for (const event of payload.events) {
+      const archived = findArchivedProfile(media, event.id, event.profileImageUri);
+      if (archived && Platform.OS !== 'web') {
+        const [path, bytes] = archived;
+        const directory = new Directory(Paths.document, 'event-media', event.id);
+        directory.create({ intermediates: true, idempotent: true });
+        const extension = path.slice(path.lastIndexOf('.')).toLowerCase();
+        const file = new File(directory, 'profile-' + createId('backup') + extension);
+        file.create();
+        staged.push(file);
+        file.write(bytes);
+        photos.set(event.id, file.uri);
+      } else if (media.size === 0) {
+        const image = getLocalProfile(event.id, event.profileImageUri);
+        if (image) photos.set(event.id, image.uri);
+      }
     }
-
-    for (const event of pickedBackup.events) {
-      await repositories.reminders.replaceForEvent(
-        event.id,
-        remindersByEventId.get(event.id) ?? []
-      );
+    for (const capsule of payload.capsules ?? []) {
+      const restored = { ...capsule };
+      for (const kind of ['photo', 'audio'] as const) {
+        const name = capsule[kind];
+        if (!name) continue;
+        const bytes = media.get(capsuleMediaPath(capsule.id, name));
+        const extension = capsuleExtension(name, kind);
+        if (!bytes || !extension) throw new Error('A capsule attachment is missing or invalid.');
+        const file = allocateCapsuleFile(capsule.id, kind, extension);
+        file.create();
+        staged.push(file);
+        file.write(bytes);
+        restored[kind] = file.name;
+      }
+      restoredCapsules.push(restored);
     }
-
-    for (const record of importedNotificationHistory) {
-      await repositories.notificationHistory.upsert(record);
+    const replace = async (connection: SQLiteDatabase) => {
+      const target = createSQLiteRepositories(connection);
+      await target.notificationHistory.removeAll();
+      await connection.runAsync('DELETE FROM reminders');
+      await connection.runAsync('DELETE FROM events');
+      await target.settings.save(nextSettings);
+      for (const event of payload.events) {
+        await target.events.create({
+          ...event,
+          relation: event.relation ?? null,
+          profileImageUri: photos.get(event.id) ?? null,
+        });
+        await target.reminders.replaceForEvent(event.id, remindersByEvent.get(event.id) ?? []);
+      }
+      for (const record of delivered) {
+        await target.notificationHistory.upsert(record);
+      }
+      if (payload.capsules !== undefined) {
+        await connection.runAsync('DELETE FROM time_capsules');
+        for (const capsule of restoredCapsules) await insertCapsule(connection, capsule);
+      }
+    };
+    if (Platform.OS === 'web') {
+      await db.withTransactionAsync(() => replace(db));
+    } else {
+      await db.withExclusiveTransactionAsync(replace);
     }
-  });
+  } catch (error) {
+    for (const file of staged) {
+      try {
+        file.delete();
+      } catch (cleanupError) {
+        console.warn('Could not remove staged backup photo', cleanupError);
+      }
+    }
+    throw error;
+  }
 
-  await refreshNotificationPermissionStatus(db);
-  const repairedCount = await repairReminderSchedules(db, {
-    forceRescheduleAll: true,
-  });
+  for (const capsule of previousCapsules) {
+    for (const kind of ['photo', 'audio'] as const) {
+      const file = capsuleFile(capsule.id, capsule[kind], kind);
+      if (file) deleteCapsuleFile(file);
+    }
+  }
 
-  return {
-    eventCount: pickedBackup.events.length,
-    reminderCount: importedReminders.length,
-    repairedCount,
-  };
+  await cancelReminderNotificationsAsync(currentReminders);
+  let reminderSyncFailed = false;
+  try {
+    await repairReminderSchedules(db, { forceRescheduleAll: true });
+    await syncCapsuleNotifications(db);
+  } catch (error) {
+    reminderSyncFailed = true;
+    console.warn('Backup restored, but reminder sync failed', error);
+  }
+  return { eventCount: payload.events.length, reminderCount, reminderSyncFailed };
 }
